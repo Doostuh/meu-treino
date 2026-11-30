@@ -123,7 +123,7 @@ class MainView extends Ui.View {
             text(dc, cx, y(126) + i * lh, Gfx.FONT_TINY, lines[i], C_MUT);
         }
         var qq = p["q"];
-        text(dc, cx, y(176), Gfx.FONT_XTINY, (qq instanceof Lang.Array ? qq.size() : 0) + " séries  ·  +/- troca", C_DIM);
+        text(dc, cx, y(176), Gfx.FONT_XTINY, (qq instanceof Lang.Array ? qq.size() : 0) + " séries · segure UP: exercícios", C_DIM);
         // setinhas ao lado de UP e DOWN
         dc.setColor(C_MUT, Gfx.COLOR_TRANSPARENT);
         dc.fillPolygon([[14, y(120)], [22, y(108)], [30, y(120)]]);

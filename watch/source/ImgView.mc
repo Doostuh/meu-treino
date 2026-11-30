@@ -88,7 +88,7 @@ class ImgView extends Ui.View {
             dc.setColor(C_DIM, Gfx.COLOR_TRANSPARENT);
             dc.drawText(cx, h * 210 / 240, Gfx.FONT_XTINY, "+/- passo a passo", Gfx.TEXT_JUSTIFY_CENTER | Gfx.TEXT_JUSTIFY_VCENTER);
         } else {
-            var lines = gModel.howLines();
+            var lines = gModel.howLines(name);
             var yy = h * 72 / 240;
             var f = Gfx.FONT_XTINY;
             var lh = dc.getFontHeight(f);

@@ -69,7 +69,20 @@ class MainDelegate extends Ui.BehaviorDelegate {
     }
 
     function onMenu() {
-        if (gModel.active) { openMenu(); }
+        var md = gModel;
+        if (md.active) { openMenu(); return true; }
+        if (md.mode() == M_PICK) {
+            // ver os exercícios do treino escolhido antes de começar
+            var p = md.planAt(md.pick);
+            var x = p["x"];
+            var up = [];
+            for (var i = 0; i < x.size(); i++) {
+                up.add([toStr(x[i][0], ""), x[i].size() > 4 ? toStr(x[i][4], "") : ""]);
+            }
+            var hm = new Ui.Menu2({:title => "Treino " + toStr(p["k"], "")});
+            for (var u = 0; u < up.size(); u++) { hm.addItem(new Ui.MenuItem(up[u][0], "ver execução", u, {})); }
+            Ui.pushView(hm, new HowMenuDelegate(up), Ui.SLIDE_UP);
+        }
         return true;
     }
 
@@ -99,9 +112,12 @@ class MainMenuDelegate extends Ui.Menu2InputDelegate {
         var id = item.getId();
         Ui.popView(Ui.SLIDE_DOWN);
         if (id == :how) {
-            var it = md.cur();
-            var v = new ImgView(toStr(it[Q_NAME], ""), md.curImg());
-            Ui.pushView(v, new ImgDelegate(v), Ui.SLIDE_UP);
+            var up = md.upcoming(4);
+            var hm = new Ui.Menu2({:title => "Ver execução"});
+            for (var u = 0; u < up.size(); u++) {
+                hm.addItem(new Ui.MenuItem(up[u][0], u == 0 ? "agora" : (u == 1 ? "próximo" : "depois"), u, {}));
+            }
+            Ui.pushView(hm, new HowMenuDelegate(up), Ui.SLIDE_UP);
             return;
         }
         if (id == :busy) {
@@ -145,6 +161,25 @@ class BusyMenuDelegate extends Ui.Menu2InputDelegate {
             gModel.swapTo(id);
         }
         Ui.requestUpdate();
+    }
+
+    function onBack() {
+        Ui.popView(Ui.SLIDE_DOWN);
+    }
+}
+
+class HowMenuDelegate extends Ui.Menu2InputDelegate {
+    var up;
+
+    function initialize(u) {
+        Menu2InputDelegate.initialize();
+        up = u;
+    }
+
+    function onSelect(item) {
+        var i = item.getId();
+        var v = new ImgView(up[i][0], up[i][1]);
+        Ui.pushView(v, new ImgDelegate(v), Ui.SLIDE_UP);
     }
 
     function onBack() {

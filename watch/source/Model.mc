@@ -227,18 +227,32 @@ class Model {
         } else if (mine > 0) {
             restEnd = 0;
         }
-        if (d["hw"] instanceof Lang.Array && q.size() > 0) {
-            hw = d["hw"];
-            hwName = toStr(q[0][Q_NAME], "");
-        }
+        if (d["hw"] instanceof Lang.Array) { hw = d["hw"]; }
         if (!gRec.isOn()) { gRec.start("Treino " + wk); }
         persist();
     }
 
-    function howLines() {
-        var it = cur();
-        if (hw != null && it != null && hwName.equals(toStr(it[Q_NAME], ""))) { return hw; }
+    function howLines(name) {
+        if (hw == null) { return null; }
+        for (var i = 0; i < hw.size(); i++) {
+            var e = hw[i];
+            if (e instanceof Lang.Array && e.size() > 1 && toStr(e[0], "").equals(name) && e[1] instanceof Lang.Array && e[1].size() > 0) { return e[1]; }
+        }
         return null;
+    }
+
+    // exercícios que vêm pela frente (o atual primeiro), sem repetir: [nome, imagem]
+    function upcoming(n) {
+        var out = [];
+        var names = {};
+        for (var i = 0; i < q.size() && out.size() < n; i++) {
+            var nm = toStr(q[i][Q_NAME], "");
+            if (names[nm] == null) {
+                names[nm] = true;
+                out.add([nm, q[i].size() > Q_IMG ? toStr(q[i][Q_IMG], "") : ""]);
+            }
+        }
+        return out;
     }
 
     function curImg() {
