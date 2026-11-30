@@ -3,7 +3,7 @@ using Toybox.System as Sys;
 using Toybox.Lang;
 
 // Botões, iguais ao treino de força nativo do Garmin:
-//   LAP (BACK, embaixo à direita) = série feita / começar a próxima
+//   BACK (volta da volta, embaixo à direita) = série feita / começar a próxima
 //   START (em cima à direita)     = menu (pular exercício, encerrar, trocar treino)
 //   UP / DOWN                     = ajustar carga (na série) ou corrigir reps (no descanso)
 class MainDelegate extends Ui.BehaviorDelegate {

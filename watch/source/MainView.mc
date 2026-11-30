@@ -156,7 +156,7 @@ class MainView extends Ui.View {
             var holds = toInt(it[Q_HOLDS], 1);
             var sub = holds > 1 ? holds + " vezes" : (toInt(it[Q_SIDES], 1) == 2 ? "segundos por lado" : "segundos");
             text(dc, cx, y(180), Gfx.FONT_XTINY, sub, C_MUT);
-            lapHint(dc, "LAP: começar");
+            lapHint(dc, "BACK: começar");
             return;
         }
         var kg = md.curKg();
@@ -168,7 +168,7 @@ class MainView extends Ui.View {
         textL(dc, x0, y(142), fk, ks, md.ov[it[Q_KEY]] != null ? C_ACC : C_TXT);
         textL(dc, x0 + wk, y(150), Gfx.FONT_SMALL, " kg", C_MUT);
         text(dc, cx, y(180), Gfx.FONT_MEDIUM, "x " + md.curReps() + " reps", C_TXT);
-        lapHint(dc, "LAP: série feita");
+        lapHint(dc, "BACK: série feita");
     }
 
     // ---------- descanso ----------
@@ -179,7 +179,7 @@ class MainView extends Ui.View {
         ring(dc, frac, C_INFO, 9);
         status(dc);
         if (md.last != null) {
-            text(dc, cx, y(54), Gfx.FONT_XTINY, "feito: " + fmtKg(md.last[2]) + " kg x " + md.last[3] + "  (+/- corrige)", C_MUT);
+            text(dc, cx, y(54), Gfx.FONT_XTINY, ellipsize(dc, "feito " + fmtKg(md.last[2]) + "x" + md.last[3] + "  ·  +/- corrige", Gfx.FONT_XTINY, W - 84), C_MUT);
         } else {
             text(dc, cx, y(54), Gfx.FONT_XTINY, "DESCANSO", C_MUT);
         }
@@ -190,7 +190,7 @@ class MainView extends Ui.View {
             var det = toInt(it[Q_TIME], 0) > 0 ? toInt(it[Q_TIME], 0) + " s" : fmtKg(md.curKg()) + " kg x " + md.curReps();
             text(dc, cx, y(168), Gfx.FONT_XTINY, "próx: " + det + "  ·  série " + toInt(it[Q_SETNO], 1) + "/" + toInt(it[Q_NSETS], 1), C_MUT);
         }
-        lapHint(dc, "LAP: começar já");
+        lapHint(dc, "BACK: começar já");
     }
 
     // ---------- exercício por tempo ----------
@@ -235,7 +235,7 @@ class MainView extends Ui.View {
         text(dc, cx, y(54), Gfx.FONT_XTINY, label, md.tm == T_OVER ? C_OK : C_MUT);
         text(dc, cx, y(76), Gfx.FONT_TINY, ellipsize(dc, toStr(it[Q_NAME], ""), Gfx.FONT_TINY, W - 60), C_TXT);
         text(dc, cx, y(130), Gfx.FONT_NUMBER_HOT, big, col);
-        lapHint(dc, "LAP: concluir");
+        lapHint(dc, "BACK: concluir");
     }
 
     function drawAllDone(dc) {
@@ -245,7 +245,7 @@ class MainView extends Ui.View {
         check(dc, cx, y(80), 16, C_OK);
         text(dc, cx, y(120), Gfx.FONT_MEDIUM, "TUDO FEITO!", C_TXT);
         text(dc, cx, y(148), Gfx.FONT_XTINY, md.done + " séries", C_MUT);
-        lapHint(dc, "LAP: concluir treino");
+        lapHint(dc, "BACK: concluir treino");
     }
 
     function drawPain(dc) {
@@ -256,7 +256,7 @@ class MainView extends Ui.View {
         text(dc, cx, y(46), Gfx.FONT_XTINY, "COMO ESTÁ A LOMBAR?", C_MUT);
         text(dc, cx, y(112), Gfx.FONT_NUMBER_HOT, p.format("%d"), c);
         text(dc, cx, y(162), Gfx.FONT_XTINY, "0 sem dor  ·  10 dor forte", C_MUT);
-        lapHint(dc, "LAP: confirmar");
+        lapHint(dc, "BACK: confirmar");
     }
 
     function drawSum(dc) {
