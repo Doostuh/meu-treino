@@ -10,6 +10,13 @@ simulator >/dev/null 2>&1 &
 sleep 8
 monkeydo /tmp/demo.prg fr245m > /app/shots/log.txt 2>&1 &
 sleep 4
-java /app/ci/Shot.java /app/shots 14 2>&1 | tail -3
+java -Djava.awt.headless=false /app/ci/Shot.java /app/shots 14 2>&1 | tail -3
+if [ ! -f /app/shots/s00.png ]; then
+  echo "java sem tela; tentando imagemagick"
+  apt-get update -qq >/dev/null 2>&1; apt-get install -y -qq imagemagick >/dev/null 2>&1
+  pkill -f monkeydo; monkeydo /tmp/demo.prg fr245m > /app/shots/log.txt 2>&1 &
+  sleep 4
+  for i in $(seq -w 0 13); do import -window root /app/shots/s$i.png 2>/dev/null; sleep 3; done
+fi
 sleep 1
 echo "---- log do simulador ----"; cat /app/shots/log.txt
