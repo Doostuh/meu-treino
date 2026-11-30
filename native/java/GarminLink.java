@@ -1,6 +1,11 @@
 package br.adriano.meutreino;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.ContextWrapper;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -62,8 +67,10 @@ public class GarminLink {
         initializing = true;
         main.post(() -> {
             try {
-                ciq = ConnectIQ.getInstance(ctx, ConnectIQ.IQConnectType.WIRELESS);
-                ciq.initialize(ctx, false, new ConnectIQ.ConnectIQListener() {
+                Context cc = new CiqContext(ctx);
+                ciq = ConnectIQ.getInstance(cc, ConnectIQ.IQConnectType.WIRELESS);
+                note("Android " + Build.VERSION.SDK_INT + ", iniciando SDK");
+                ciq.initialize(cc, false, new ConnectIQ.ConnectIQListener() {
                     @Override public void onSdkReady() {
                         ready = true; initializing = false; error = ""; note("SDK pronto");
                         refreshDevices();
@@ -258,5 +265,36 @@ public class GarminLink {
             return a;
         }
         return v;
+    }
+
+    /**
+     * O SDK da Garmin registra receivers sem o flag exigido pelo Android 14+, e aí a
+     * conexão falha calada. Este Context acrescenta RECEIVER_EXPORTED (o Garmin Connect
+     * é outro app, então precisa ser exportado).
+     */
+    static class CiqContext extends ContextWrapper {
+        CiqContext(Context base) { super(base); }
+
+        @Override public Context getApplicationContext() { return this; }
+
+        @Override public Intent registerReceiver(BroadcastReceiver r, IntentFilter f) {
+            if (Build.VERSION.SDK_INT >= 33) return super.registerReceiver(r, f, Context.RECEIVER_EXPORTED);
+            return super.registerReceiver(r, f);
+        }
+
+        @Override public Intent registerReceiver(BroadcastReceiver r, IntentFilter f, int flags) {
+            if (Build.VERSION.SDK_INT >= 33 && (flags & (Context.RECEIVER_EXPORTED | Context.RECEIVER_NOT_EXPORTED)) == 0) flags |= Context.RECEIVER_EXPORTED;
+            return super.registerReceiver(r, f, flags);
+        }
+
+        @Override public Intent registerReceiver(BroadcastReceiver r, IntentFilter f, String perm, android.os.Handler h) {
+            if (Build.VERSION.SDK_INT >= 33) return super.registerReceiver(r, f, perm, h, Context.RECEIVER_EXPORTED);
+            return super.registerReceiver(r, f, perm, h);
+        }
+
+        @Override public Intent registerReceiver(BroadcastReceiver r, IntentFilter f, String perm, android.os.Handler h, int flags) {
+            if (Build.VERSION.SDK_INT >= 33 && (flags & (Context.RECEIVER_EXPORTED | Context.RECEIVER_NOT_EXPORTED)) == 0) flags |= Context.RECEIVER_EXPORTED;
+            return super.registerReceiver(r, f, perm, h, flags);
+        }
     }
 }
