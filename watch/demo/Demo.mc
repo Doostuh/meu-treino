@@ -57,6 +57,10 @@ class DemoRunner {
             md.painMode = false;
             md.sum = {"wk" => "D", "mi" => 41, "se" => 18, "vo" => 6240, "hr" => 124, "hx" => 163, "kc" => 312, "saved" => true};
         }
-        else if (n == 13) { md.sum = null; }
+        else if (n == 13) {
+            md.sum = null;
+            var v = new ImgView("Puxada alta frontal", "Wide-Grip_Lat_Pulldown");
+            Ui.pushView(v, new ImgDelegate(v), Ui.SLIDE_IMMEDIATE);
+        }
     }
 }

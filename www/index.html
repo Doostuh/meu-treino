@@ -680,14 +680,17 @@ const HASW=!!(NW&&NW.watchSend); let WLAST="", WLASTT=0, WSTAT={last:0};
 function fvPeek(o,j){ const key=o.i+"#"+j; if(FV[key]) return FV[key]; const v=fvals(o,j); delete FV[key]; return v; }
 function watchQueue(A,max,peekAll){ const C=JSON.parse(JSON.stringify(A)); C.sets=C.sets||{}; C.skip=C.skip||{};
  if(C.cur==="warm"){ const n=nextAfter(C,-1); C.cur=n?n.i:null; }
- const out=[]; for(let g=0;g<max;g++){ const p=fPtr(C); if(!p||p.warm) break; const o=p.o, j=p.j, key=o.i+"#"+j;
+ const out=[], seen={}; for(let g=0;g<max;g++){ const p=fPtr(C); if(!p||p.warm) break; const o=p.o, j=p.j, key=o.i+"#"+j;
   const fv=g===0&&!peekAll?fvals(o,j):fvPeek(o,j), tm=timedOf(o.ex.r);
-  out.push([key,o.ex.n,j+1,p.n,Math.round((fv.kg||0)*100),fv.reps||0,o.ex.d==="—"?0:restSecOf(o.ex.d),tm?tm.sec:0,Math.round(kgStep(o.ex.n)*100),tm?tm.sides:1,tm?tm.holds:1]);
+  const first=!seen[o.i]; seen[o.i]=1;
+  out.push([key,o.ex.n,j+1,p.n,Math.round((fv.kg||0)*100),fv.reps||0,o.ex.d==="—"?0:restSecOf(o.ex.d),tm?tm.sec:0,Math.round(kgStep(o.ex.n)*100),tm?tm.sides:1,tm?tm.holds:1,imgOf(o.ex),first?watchAlts(C,o.i):[]]);
   C.sets[key]={ex:o.ex.n,kg:fv.kg,reps:fv.reps,t:0}; C.cur=advanceFrom(C,o); if(C.cur==null) break; }
  return out; }
+function imgOf(ex){ return ex.img||(EX[ex.n]&&EX[ex.n].img)||""; }
+function watchAlts(A,i){ try{ return busyAlts(A,i).slice(0,3).map(a=>{ const l=a.last&&a.last.sets[0]; return [a.n,(EX[a.n]&&EX[a.n].img)||"",Math.round(((l&&l.kg)||0)*100)]; }); }catch(e){ return []; } }
 function watchPlans(){ const S=load(), keep=S.active, out=[];
  try{ KEYS.forEach(k=>{ const P=newActive(k); S.active=P; const q=watchQueue(P,45,true), names=[], idx={};
-   const items=q.map(it=>{ const nm=it[1]; if(idx[nm]==null){ idx[nm]=names.length; names.push([nm,it[8],it[9],it[10]]); } return [it[0],idx[nm],it[2],it[3],it[4],it[5],it[6],it[7]]; });
+   const items=q.map(it=>{ const nm=it[1]; if(idx[nm]==null){ idx[nm]=names.length; names.push([nm,it[8],it[9],it[10],it[11],(it[12]||[]).slice(0,2)]); } else if(it[12]&&it[12].length&&!names[idx[nm]][5].length) names[idx[nm]][5]=it[12].slice(0,2); return [it[0],idx[nm],it[2],it[3],it[4],it[5],it[6],it[7]]; });
    let sub=""; try{ sub=workout(phaseNum(),k).sub.replace(/ • /g," · "); }catch(e){}
    out.push({k,n:sub,x:names,q:items}); }); } finally{ S.active=keep; }
  return out; }
@@ -699,6 +702,7 @@ function watchMsg(){ const S=load(), A=S.active, m={t:"s"};
   m.ak=S.wAck||0; return m; }
  const pg=progressOf(A); m.ac=1; m.wk=A.key; m.st=A.cur==="warm"?"warm":"set"; m.wn=PROFILE.warm; m.dn=pg.done; m.to=pg.total;
  m.el=Math.round((Date.now()-A.started)/1000); m.q=watchQueue(A,45); m.ak=S.wAck||0;
+ try{ const h=m.q[0]&&howFor(m.q[0][1]); if(h) m.hw=[h.p].concat(h.e||[]).slice(0,4); }catch(e){}
  const resting=R.classList.contains("show")&&rEnd>Date.now(); m.rl=resting?Math.max(1,Math.round((rEnd-Date.now())/1000)):0; m.rd=resting?rDur:0;
  try{ const e=etaInfo(A); m.em=e.mins; m.eh=e.hh; }catch(e){}
  m.ar=S.askRir?1:0; m.sp=PROFILE.spine?1:0;
@@ -730,6 +734,8 @@ function watchAct(m){ const S=load(), t=m.t; WSTAT.last=Date.now();
   redraw(); nativeSync(); return; }
  if(t==="rir"){ const st=A.sets[String(m.k)]; if(st){ st.rir=+m.v; A.pendRir=false; save(); Object.keys(FV).forEach(k=>delete FV[k]); redraw(); } nativeSync(); return; }
  if(t==="rest"){ const rs=(+m.rs||0)-(+m.rs?ago:0); if(rs>0) restUntil(Date.now()+rs*1000,Math.max(rDur,rs),true); else stopRest(true); nativeSync(); return; }
+ if(t==="swap"){ const i=+String(m.k).split("#")[0], o=slots(A)[i]; if(o&&m.to){ A.busyEx=A.busyEx||{}; A.busyEx["x"+i]=o.ex.n; if(A.busy) delete A.busy[i]; applySwap(i,m.to===o.base.n?null:m.to,false); A.cur=i; save(); redraw(); toast("Trocado no relógio por "+esc(m.to)); } nativeSync(); return; }
+ if(t==="later"){ const i=+String(m.k).split("#")[0]; if(slots(A)[i]){ try{ deferBusy(i); }catch(e){} } nativeSync(); return; }
  if(t==="skip"){ const key=String(m.k), o=slots(A)[+key.split("#")[0]]; if(o&&!A.sets[key]){ A.skip=A.skip||{}; A.skip[key]=true; A.cur=advanceFrom(A,o); save(); redraw(); } nativeSync(); return; }
  if(t==="skipx"){ const o=slots(A)[+String(m.k).split("#")[0]]; if(o){ A.skip=A.skip||{}; remJ(A,o).forEach(j=>A.skip[o.i+"#"+j]=true); const n=nextAfter(A,o.i); A.cur=n?n.i:null; save(); redraw(); } nativeSync(); return; }
  if(t==="fin"){ finishWorkout({fromWatch:true,pain:m.p!=null&&+m.p>=0?+m.p:null,watch:{hr:+m.hr||0,hx:+m.hx||0,kc:+m.kc||0}}); return; }

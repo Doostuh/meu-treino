@@ -27,6 +27,8 @@ const Q_TIME = 7;
 const Q_STEP = 8;
 const Q_SIDES = 9;
 const Q_HOLDS = 10;
+const Q_IMG = 11;
+const Q_ALTS = 12;
 
 const T_NONE = 0;
 const T_COUNT = 2;
@@ -73,6 +75,9 @@ class Model {
     var sum = null;
     var flash = null;
     var flashUntil = 0;
+    // passo a passo do exercício atual (vem do celular)
+    var hw = null;
+    var hwName = "";
 
     function initialize() {
         try { zones = UP.getHeartRateZones(UP.HR_ZONE_SPORT_GENERIC); } catch (e) { zones = null; }
@@ -197,8 +202,85 @@ class Model {
         } else if (mine > 0) {
             restEnd = 0;
         }
+        if (d["hw"] instanceof Lang.Array && q.size() > 0) {
+            hw = d["hw"];
+            hwName = toStr(q[0][Q_NAME], "");
+        }
         if (!gRec.isOn()) { gRec.start("Treino " + wk); }
         persist();
+    }
+
+    function howLines() {
+        var it = cur();
+        if (hw != null && it != null && hwName.equals(toStr(it[Q_NAME], ""))) { return hw; }
+        return null;
+    }
+
+    function curImg() {
+        var it = cur();
+        if (it == null || it.size() <= Q_IMG) { return ""; }
+        return toStr(it[Q_IMG], "");
+    }
+
+    function curAlts() {
+        var it = cur();
+        if (it == null || it.size() <= Q_ALTS || !(it[Q_ALTS] instanceof Lang.Array)) { return []; }
+        return it[Q_ALTS];
+    }
+
+    function slotOf(key) { return key.substring(0, key.find("#")); }
+
+    // aparelho ocupado: troca as séries que faltam deste exercício por um parecido
+    function swapTo(i) {
+        var it = cur();
+        var alts = curAlts();
+        if (it == null || i >= alts.size()) { return; }
+        var a = alts[i];
+        var key = it[Q_KEY];
+        var slot = slotOf(key);
+        for (var j = 0; j < q.size(); j++) {
+            if (slotOf(q[j][Q_KEY]).equals(slot)) {
+                var n = q[j];
+                var nn = [n[0], a[0], n[2], n[3], toInt(a[2], 0), n[5], n[6], n[7], n[8], n[9], n[10], toStr(a[1], ""), []];
+                q[j] = nn;
+                ov.remove(n[0]);
+            }
+        }
+        gLink.send({"t" => "swap", "wk" => wk, "k" => key, "to" => a[0]});
+        flash = "Trocado";
+        flashUntil = now() + 2000;
+        persist();
+    }
+
+    // aparelho ocupado: faz o próximo exercício e volta a este depois
+    function later() {
+        var it = cur();
+        if (it == null) { return false; }
+        var key = it[Q_KEY];
+        var slot = slotOf(key);
+        var mine = [];
+        var rest = [];
+        for (var j = 0; j < q.size(); j++) {
+            if (slotOf(q[j][Q_KEY]).equals(slot)) { mine.add(q[j]); } else { rest.add(q[j]); }
+        }
+        if (rest.size() == 0) { return false; }
+        var ns = slotOf(rest[0][Q_KEY]);
+        var nq = [];
+        var placed = false;
+        for (var k = 0; k < rest.size(); k++) {
+            nq.add(rest[k]);
+            var nextIsOther = k + 1 >= rest.size() || !slotOf(rest[k + 1][Q_KEY]).equals(ns);
+            if (!placed && slotOf(rest[k][Q_KEY]).equals(ns) && nextIsOther) {
+                for (var m = 0; m < mine.size(); m++) { nq.add(mine[m]); }
+                placed = true;
+            }
+        }
+        q = nq;
+        tm = T_NONE;
+        restEnd = 0;
+        gLink.send({"t" => "later", "wk" => wk, "k" => key});
+        persist();
+        return true;
     }
 
     // ---------- ações ----------
@@ -211,7 +293,8 @@ class Model {
         for (var i = 0; i < items.size(); i++) {
             var it = items[i];
             var nm = x[toInt(it[1], 0)];
-            nq.add([it[0], nm[0], it[2], it[3], it[4], it[5], it[6], it[7], nm[1], nm[2], nm[3]]);
+            nq.add([it[0], nm[0], it[2], it[3], it[4], it[5], it[6], it[7], nm[1], nm[2], nm[3],
+                    nm.size() > 4 ? nm[4] : "", nm.size() > 5 ? nm[5] : []]);
         }
         active = true;
         wk = toStr(p["k"], "");

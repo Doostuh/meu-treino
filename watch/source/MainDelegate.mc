@@ -77,7 +77,11 @@ class MainDelegate extends Ui.BehaviorDelegate {
         var md = gModel;
         var menu = new Ui.Menu2({:title => "Treino " + md.wk});
         menu.addItem(new Ui.MenuItem("Continuar", null, :resume, {}));
-        if (md.q.size() > 0) { menu.addItem(new Ui.MenuItem("Pular exercício", null, :skipEx, {})); }
+        if (md.q.size() > 0) {
+            menu.addItem(new Ui.MenuItem("Ver execução", "desenho e passo a passo", :how, {}));
+            menu.addItem(new Ui.MenuItem("Aparelho ocupado", "trocar ou fazer depois", :busy, {}));
+            menu.addItem(new Ui.MenuItem("Pular exercício", null, :skipEx, {}));
+        }
         menu.addItem(new Ui.MenuItem("Encerrar e salvar", null, :finish, {}));
         menu.addItem(new Ui.MenuItem("Trocar de treino", "descarta este", :change, {}));
         menu.addItem(new Ui.MenuItem("Descartar treino", null, :discard, {}));
@@ -94,10 +98,52 @@ class MainMenuDelegate extends Ui.Menu2InputDelegate {
         var md = gModel;
         var id = item.getId();
         Ui.popView(Ui.SLIDE_DOWN);
+        if (id == :how) {
+            var it = md.cur();
+            var v = new ImgView(toStr(it[Q_NAME], ""), md.curImg());
+            Ui.pushView(v, new ImgDelegate(v), Ui.SLIDE_UP);
+            return;
+        }
+        if (id == :busy) {
+            var it2 = md.cur();
+            var bm = new Ui.Menu2({:title => "Aparelho ocupado"});
+            var alts = md.curAlts();
+            for (var i = 0; i < alts.size(); i++) {
+                var kg = toInt(alts[i][2], 0);
+                bm.addItem(new Ui.MenuItem(toStr(alts[i][0], ""), kg > 0 ? "trocar · última " + fmtKg(kg) + " kg" : "trocar por este", i, {}));
+            }
+            bm.addItem(new Ui.MenuItem("Fazer depois", "faz o próximo e volta a este", :later, {}));
+            Ui.pushView(bm, new BusyMenuDelegate(), Ui.SLIDE_UP);
+            return;
+        }
         if (id == :skipEx) { md.skipExercise(); }
         else if (id == :finish) { md.startFinish(); }
         else if (id == :change) { md.discard(); }
         else if (id == :discard) { md.discard(); Sys.exit(); }
+        Ui.requestUpdate();
+    }
+
+    function onBack() {
+        Ui.popView(Ui.SLIDE_DOWN);
+    }
+}
+
+class BusyMenuDelegate extends Ui.Menu2InputDelegate {
+    function initialize() {
+        Menu2InputDelegate.initialize();
+    }
+
+    function onSelect(item) {
+        var id = item.getId();
+        Ui.popView(Ui.SLIDE_DOWN);
+        if (id == :later) {
+            if (!gModel.later()) {
+                gModel.flash = "É o último";
+                gModel.flashUntil = gModel.now() + 2500;
+            }
+        } else if (id instanceof Lang.Number) {
+            gModel.swapTo(id);
+        }
         Ui.requestUpdate();
     }
 
