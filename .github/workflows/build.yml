@@ -68,6 +68,7 @@ jobs:
           '
           ls -la MeuTreino*
       - name: Capturas no simulador (demonstração)
+        if: github.event_name == 'workflow_dispatch'
         continue-on-error: true
         timeout-minutes: 8
         run: |
@@ -83,8 +84,10 @@ jobs:
           ls shots
       - uses: actions/upload-artifact@v4
         continue-on-error: true
+        if: github.event_name == 'workflow_dispatch'
         with: { name: watch-shots, path: shots }
       - name: Publicar capturas no branch watch-shots
+        if: github.event_name == 'workflow_dispatch'
         continue-on-error: true
         run: |
           sudo chown -R "$(id -u)" shots
@@ -123,5 +126,7 @@ jobs:
         with: { enablement: true }
       - uses: actions/upload-pages-artifact@v3
         with: { path: www }
+      # a API às vezes demora para enxergar o pacote recém-enviado
+      - run: sleep 25
       - id: deploy
         uses: actions/deploy-pages@v4

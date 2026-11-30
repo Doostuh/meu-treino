@@ -3,6 +3,7 @@ using Toybox.Application as App;
 using Toybox.System as Sys;
 using Toybox.WatchUi as Ui;
 using Toybox.Lang;
+using Toybox.Math;
 
 // Fila de mensagens para o celular: envia uma de cada vez, guarda se o celular
 // estiver fora de alcance e reenvia sozinho quando a conexão volta.
@@ -19,6 +20,14 @@ class PhoneLink {
     var sent = [];
     var lastAckAt = 0;
     var lastResend = 0;
+    var sid = "";
+    // diagnóstico
+    var rxN = 0;
+    var rxType = "-";
+    var rxAt = 0;
+    var txOk = 0;
+    var txFail = 0;
+    var lastAk = -1;
 
     function initialize() {
         var ob = App.Storage.getValue("ob");
@@ -26,6 +35,11 @@ class PhoneLink {
         var sn = App.Storage.getValue("sn");
         if (sn instanceof Lang.Array) { sent = sn; }
         seq = toInt(App.Storage.getValue("seq"), 0);
+        sid = toStr(App.Storage.getValue("sid"), "");
+        if (sid.length() == 0) {
+            sid = (Sys.getTimer() % 100000).format("%d") + "-" + (Math.rand() % 100000).format("%d");
+            try { App.Storage.setValue("sid", sid); } catch (e) { }
+        }
         try {
             Comm.registerForPhoneAppMessages(method(:onPhone));
         } catch (e) { }
@@ -33,12 +47,17 @@ class PhoneLink {
 
     function onPhone(msg) {
         var d = msg.data;
+        rxN += 1;
+        rxAt = Sys.getTimer();
         if (d instanceof Lang.Dictionary) {
             var t = d["t"];
+            rxType = toStr(t, "?");
+            if (t != null && t.equals("p")) { gModel.applyPlan(d); }
             if (t != null && t.equals("ping")) {
                 send({"t" => "pong", "n" => d["n"]});
             } else if (t != null && t.equals("s")) {
                 ack(d["ak"]);
+                lastAk = toInt(d["ak"], -1);
                 gModel.applyState(d, outbox.size() == 0 && sent.size() == 0);
                 if (outbox.size() > 0) { needHi = true; }
             }
@@ -75,6 +94,7 @@ class PhoneLink {
     function send(m) {
         seq += 1;
         m["id"] = seq;
+        m["sid"] = sid;
         m["_t"] = Sys.getTimer();
         outbox.add(m);
         if (outbox.size() > 60) { outbox = outbox.slice(outbox.size() - 60, outbox.size()); }
@@ -88,7 +108,7 @@ class PhoneLink {
         if (outbox.size() == 0 && !busy) {
             busy = true;
             try {
-                Comm.transmit({"t" => "hi"}, null, new LinkListener(self, false));
+                Comm.transmit({"t" => "hi", "sid" => sid}, null, new LinkListener(self, false));
             } catch (e) {
                 busy = false;
             }
@@ -114,6 +134,7 @@ class PhoneLink {
 
     function onOk(real) {
         busy = false;
+        txOk += 1;
         fails = 0;
         nextTry = 0;
         lastOk = Sys.getTimer();
@@ -133,6 +154,7 @@ class PhoneLink {
 
     function onFail() {
         busy = false;
+        txFail += 1;
         fails += 1;
         var wait = fails * 3000;
         if (wait > 30000) { wait = 30000; }

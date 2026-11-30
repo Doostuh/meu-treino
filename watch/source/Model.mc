@@ -93,7 +93,7 @@ class Model {
     function mode() {
         if (sum != null) { return M_SUM; }
         if (painMode) { return M_PAIN; }
-        if (!active) { return plans.size() > 0 ? M_PICK : M_NOSYNC; }
+        if (!active) { return plansReady() ? M_PICK : M_NOSYNC; }
         if (tm != T_NONE) { return M_TIMED; }
         if (restEnd > now() && q.size() > 0) { return M_REST; }
         if (q.size() == 0) { return M_ALLDONE; }
@@ -133,9 +133,15 @@ class Model {
 
     function pickNext() {
         for (var i = 0; i < plans.size(); i++) {
-            if (toStr(plans[i]["k"], "").equals(nextKey)) { pick = i; return; }
+            if (plans[i] != null && toStr(plans[i]["k"], "").equals(nextKey)) { pick = i; return; }
         }
         pick = 0;
+    }
+
+    function plansReady() {
+        if (plans.size() == 0) { return false; }
+        for (var k = 0; k < plans.size(); k++) { if (plans[k] == null) { return false; } }
+        return true;
     }
 
     function planAt(i) {
@@ -148,9 +154,9 @@ class Model {
     function applyState(d, outboxEmpty) {
         hasPhone = true;
         lastPhone = now();
+        if (d["nk"] != null) { nextKey = toStr(d["nk"], nextKey); if (!active) { pickNext(); } }
         if (d["pl"] instanceof Lang.Array) {
             plans = d["pl"];
-            nextKey = toStr(d["nk"], nextKey);
             try { App.Storage.setValue("pl", plans); } catch (e) { }
             if (!active) { pickNext(); }
         }
@@ -230,6 +236,27 @@ class Model {
         if (d["hw"] instanceof Lang.Array) { hw = d["hw"]; }
         if (!gRec.isOn()) { gRec.start("Treino " + wk); }
         persist();
+    }
+
+    // um treino preparado por mensagem (mensagens pequenas passam melhor pelo Bluetooth)
+    function applyPlan(d) {
+        var i = toInt(d["i"], -1);
+        var of = toInt(d["of"], 0);
+        if (i < 0 || of <= 0) { return; }
+        if (plans.size() != of) {
+            var np = [];
+            for (var j = 0; j < of; j++) { np.add(j < plans.size() ? plans[j] : null); }
+            plans = np;
+        }
+        plans[i] = {"k" => d["k"], "n" => d["n"], "x" => d["x"], "q" => d["q"]};
+        hasPhone = true;
+        lastPhone = now();
+        var ok = true;
+        for (var k = 0; k < plans.size(); k++) { if (plans[k] == null) { ok = false; } }
+        if (ok) {
+            try { App.Storage.setValue("pl", plans); } catch (e) { }
+            if (!active) { pickNext(); }
+        }
     }
 
     function howLines(name) {

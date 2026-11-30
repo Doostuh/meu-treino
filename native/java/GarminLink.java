@@ -45,6 +45,7 @@ public class GarminLink {
     private long lastSendAt = 0;
     private long lastRecvAt = 0;
     private Object pending = null;
+    private final java.util.LinkedList<Object[]> queue = new java.util.LinkedList<>();
     private String lastJson = "";
     private boolean sending = false;
     private String sendInfo = "";
@@ -140,9 +141,17 @@ public class GarminLink {
     void send(JSONObject msg) {
         if (msg == null) return;
         String js = msg.toString();
-        sendInfo = msg.optString("t") + " " + js.length() + "B";
+        String info = msg.optString("t") + " " + js.length() + "B";
+        if (!"s".equals(msg.optString("t"))) {
+            // treinos, ping...: entram na fila, nenhum se perde
+            synchronized (queue) { queue.add(new Object[]{toJava(msg), info}); }
+            if (!ready) { init(); return; }
+            flush();
+            return;
+        }
+        if (js.equals(lastJson) && System.currentTimeMillis() - lastSendAt < 15000) return;
+        sendInfo = info;
         pending = toJava(msg);
-        if (js.equals(lastJson) && System.currentTimeMillis() - lastSendAt < 15000) { pending = null; return; }
         lastJson = js;
         if (!ready) { init(); return; }
         flush();
@@ -150,11 +159,14 @@ public class GarminLink {
 
     private void flush() {
         main.post(() -> {
-            if (!ready || ciq == null || pending == null || sending) return;
+            if (!ready || ciq == null || sending) return;
+            Object[] q0 = null;
+            synchronized (queue) { if (!queue.isEmpty()) q0 = queue.removeFirst(); }
+            if (q0 == null && pending == null) return;
             if (devices.isEmpty()) refreshDevices();
-            final Object msg = pending;
-            final String info = sendInfo;
-            pending = null;
+            final Object msg = q0 != null ? q0[0] : pending;
+            final String info = q0 != null ? (String) q0[1] : sendInfo;
+            if (q0 == null) pending = null;
             lastSendAt = System.currentTimeMillis();
             for (IQDevice d : devices) {
                 if (!connected(d)) continue;
@@ -164,7 +176,7 @@ public class GarminLink {
                         sending = false;
                         lastSend = String.valueOf(status);
                         note("envio " + info + ": " + status);
-                        if (pending != null) flush();
+                        flush();
                     });
                 } catch (Throwable t) {
                     sending = false;

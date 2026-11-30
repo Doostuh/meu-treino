@@ -714,10 +714,11 @@ function watchMsg(){ const S=load(), A=S.active, m={t:"s"};
  if(S.askRir&&ls&&lo&&ls.rir==null&&!ls.w&&!timedOf(lo.ex.r)&&Date.now()-ls.t<5*60000){ m.rk=lk; m.rn=`${lo.ex.n.split(" ").slice(0,2).join(" ")} ${fmtKg(ls.kg)}x${ls.reps}`; }
  if(ls&&ls.pr&&Date.now()-ls.t<60000) m.pr=ls.ex+"@"+lk;
  return m; }
-let WSIGQ="", WSIGP="", WSIGH="";
+let WSIGQ="", WSIGP="", WSIGH="", WPLQ=[], WPLSENT="";
+function watchSendPlans(){ if(!WPLQ.length) return; const p=WPLQ.shift(); NW.watchSend({msg:{t:"p",k:p.k,n:p.n,x:p.x,q:p.q,i:KEYS.indexOf(p.k),of:KEYS.length}}).catch(()=>{}); if(WPLQ.length) setTimeout(watchSendPlans,2500); }
 // mensagens pequenas: a fila inteira e os 6 treinos só vão quando mudam (ou quando o relógio pede)
 function watchSync(force){ if(!HASW) return; let m; try{ m=watchMsg(); }catch(e){ return; }
- if(m.pl){ const sp=JSON.stringify(m.pl); if(sp===WSIGP) delete m.pl; else WSIGP=sp; }
+ if(m.pl){ const pl=m.pl; delete m.pl; const sp=JSON.stringify(pl); if(sp!==WSIGP){ WSIGP=sp; WPLQ=pl.slice(); m.pn=pl.length; setTimeout(watchSendPlans,400); } }
  if(m.hw){ const sh=JSON.stringify(m.hw.map(x=>x[0])); if(sh===WSIGH) delete m.hw; else WSIGH=sh; }
  if(m.q){ const ks=m.q.map(x=>x[0]+"|"+x[1]), last=WSIGQ?JSON.parse(WSIGQ):[], off=ks.length?last.indexOf(ks[0]):-1;
   // fila só andou (séries feitas do começo)? manda só o começo atualizado
@@ -725,9 +726,10 @@ function watchSync(force){ if(!HASW) return; let m; try{ m=watchMsg(); }catch(e)
  const sig=JSON.stringify(Object.assign({},m,{el:0,rl:Math.round((m.rl||0)/5),em:0}));
  if(!force&&sig===WLAST&&Date.now()-WLASTT<20000) return; WLAST=sig; WLASTT=Date.now(); NW.watchSend({msg:m}).catch(()=>{}); }
 function watchAct(m){ const S=load(), t=m.t; WSTAT.last=Date.now();
- if(t==="hi"){ WSIGQ=""; WSIGP=""; WSIGH=""; watchSync(true); return; }
+ if(t==="hi"){ if(m.sid&&m.sid!==S.wSid){ S.wSid=m.sid; S.wAck=0; save(); } WSIGQ=""; WSIGP=""; WSIGH=""; WPLSENT=""; watchSync(true); return; }
  // cada ação do relógio tem um número: aplica uma vez só e devolve a confirmação (ak)
- const id=+m.id||0; if(id){ if(id<=(S.wAck||0)){ watchSync(true); return; } S.wAck=id; save(); }
+ const id=+m.id||0; if(m.sid&&m.sid!==S.wSid){ S.wSid=m.sid; S.wAck=0; save(); }
+ if(id){ if(id<=(S.wAck||0)){ WSTAT.dup=(WSTAT.dup||0)+1; watchSync(true); return; } S.wAck=id; save(); }
  const ago=Math.max(0,+m.ago||0), A=S.active;
  if(t==="pong"){ WSTAT.pong=Date.now(); toast("Relógio respondeu: conexão OK nos dois sentidos"); if(document.getElementById("wstat")) watchPanel(); watchSync(true); return; }
  if(t==="start"){ if(!A){ const k=m.wk&&KEYS.includes(m.wk)?m.wk:S.next; startWorkout(k,{ago,fromWatch:true}); toast("Treino "+k+" iniciado pelo relógio"); } else watchSync(true); return; }
@@ -762,7 +764,7 @@ async function watchPanel(){ const el=document.getElementById("wstat"); if(!el) 
  el.innerHTML=`<p class="small mut" style="margin:0 0 10px">${line}${rx?`<br>Última mensagem do relógio: ${new Date(rx).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}`:""}</p>
   <div class="switch" style="padding-top:0"><div><b style="font-weight:600">Abrir no relógio ao iniciar treino</b><div class="small mut">O relógio pergunta se quer abrir o Meu Treino</div></div><button class="tg ${S.watchAutoOpen!==false?"on":""}" id="wauto" aria-label="Abrir no relógio"></button></div>
   <button class="btn2" id="wopen" ${con.length?"":"disabled"}>Abrir o app no relógio agora</button><div class="gap"></div><button class="btn2" id="wsync">Enviar treino para o relógio</button><div class="gap"></div><button class="btn2" id="wping">Testar conexão (abra o app no relógio antes)</button>
-  ${st&&st.log&&st.log.length?`<details style="margin-top:10px"><summary class="small mut">Registro da conexão</summary><pre style="white-space:pre-wrap;font-size:11px;color:var(--mut);margin:6px 0 0">${st.log.map(esc).join("\n")}</pre></details>`:""}`;
+  ${WSTAT.dup?`<p class="small mut" style="margin:8px 0 0">Mensagens repetidas ignoradas: ${WSTAT.dup}</p>`:""}${st&&st.log&&st.log.length?`<details style="margin-top:10px"><summary class="small mut">Registro da conexão</summary><pre style="white-space:pre-wrap;font-size:11px;color:var(--mut);margin:6px 0 0">${st.log.map(esc).join("\n")}</pre></details>`:""}`;
  document.getElementById("wauto").onclick=()=>{ const s=load(); s.watchAutoOpen=s.watchAutoOpen===false; save(); watchPanel(); };
  document.getElementById("wopen").onclick=()=>{ NW.watchOpen().catch(()=>{}); toast("Confirme no relógio"); };
  document.getElementById("wsync").onclick=()=>{ watchSync(true); toast("Enviado"); setTimeout(watchPanel,2500); };

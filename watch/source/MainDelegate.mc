@@ -71,6 +71,7 @@ class MainDelegate extends Ui.BehaviorDelegate {
     function onMenu() {
         var md = gModel;
         if (md.active) { openMenu(); return true; }
+        if (md.mode() == M_NOSYNC) { Ui.pushView(new DiagView(), new DiagDelegate(), Ui.SLIDE_UP); return true; }
         if (md.mode() == M_PICK) {
             // ver os exercícios do treino escolhido antes de começar
             var p = md.planAt(md.pick);
@@ -81,6 +82,7 @@ class MainDelegate extends Ui.BehaviorDelegate {
             }
             var hm = new Ui.Menu2({:title => "Treino " + toStr(p["k"], "")});
             for (var u = 0; u < up.size(); u++) { hm.addItem(new Ui.MenuItem(up[u][0], "ver execução", u, {})); }
+            hm.addItem(new Ui.MenuItem("Conexão", "diagnóstico", :diag, {}));
             Ui.pushView(hm, new HowMenuDelegate(up), Ui.SLIDE_UP);
         }
         return true;
@@ -98,6 +100,7 @@ class MainDelegate extends Ui.BehaviorDelegate {
         menu.addItem(new Ui.MenuItem("Encerrar e salvar", null, :finish, {}));
         menu.addItem(new Ui.MenuItem("Trocar de treino", "descarta este", :change, {}));
         menu.addItem(new Ui.MenuItem("Descartar treino", null, :discard, {}));
+        menu.addItem(new Ui.MenuItem("Conexão", "diagnóstico", :diag, {}));
         Ui.pushView(menu, new MainMenuDelegate(), Ui.SLIDE_UP);
     }
 }
@@ -111,6 +114,10 @@ class MainMenuDelegate extends Ui.Menu2InputDelegate {
         var md = gModel;
         var id = item.getId();
         Ui.popView(Ui.SLIDE_DOWN);
+        if (id == :diag) {
+            Ui.pushView(new DiagView(), new DiagDelegate(), Ui.SLIDE_UP);
+            return;
+        }
         if (id == :how) {
             var up = md.upcoming(4);
             var hm = new Ui.Menu2({:title => "Ver execução"});
@@ -178,6 +185,7 @@ class HowMenuDelegate extends Ui.Menu2InputDelegate {
 
     function onSelect(item) {
         var i = item.getId();
+        if (i == :diag) { Ui.pushView(new DiagView(), new DiagDelegate(), Ui.SLIDE_UP); return; }
         var v = new ImgView(up[i][0], up[i][1]);
         Ui.pushView(v, new ImgDelegate(v), Ui.SLIDE_UP);
     }
