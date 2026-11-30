@@ -29,7 +29,7 @@ class DiagView extends Ui.View {
             y += h * 24 / 240;
         }
         dc.setColor(C_DIM, Gfx.COLOR_TRANSPARENT);
-        dc.drawText(w / 2, h * 214 / 240, Gfx.FONT_XTINY, "START: reenviar tudo", Gfx.TEXT_JUSTIFY_CENTER | Gfx.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(w / 2, h * 214 / 240, Gfx.FONT_XTINY, "START reenvia · DOWN limpa fila", Gfx.TEXT_JUSTIFY_CENTER | Gfx.TEXT_JUSTIFY_VCENTER);
     }
 }
 
@@ -40,6 +40,14 @@ class DiagDelegate extends Ui.BehaviorDelegate {
         gLink.nextTry = 0;
         gLink.fails = 0;
         if (gLink.sent.size() > 0) { gLink.resend(); } else { gLink.pump(); }
+        gLink.hello();
+        Ui.requestUpdate();
+        return true;
+    }
+
+    // DOWN: apaga a fila de envio (mensagens velhas travando a conexão)
+    function onNextPage() {
+        gLink.clearAll();
         gLink.hello();
         Ui.requestUpdate();
         return true;

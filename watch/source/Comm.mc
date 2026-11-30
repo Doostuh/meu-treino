@@ -28,6 +28,7 @@ class PhoneLink {
     var txOk = 0;
     var txFail = 0;
     var lastAk = -1;
+    var busyAt = 0;
 
     function initialize() {
         var ob = App.Storage.getValue("ob");
@@ -40,9 +41,32 @@ class PhoneLink {
             sid = (Sys.getTimer() % 100000).format("%d") + "-" + (Math.rand() % 100000).format("%d");
             try { App.Storage.setValue("sid", sid); } catch (e) { }
         }
+        outbox = keepMine(outbox);
+        sent = keepMine(sent);
+        if (outbox.size() > 40) { outbox = outbox.slice(outbox.size() - 40, outbox.size()); }
+        save();
         try {
             Comm.registerForPhoneAppMessages(method(:onPhone));
         } catch (e) { }
+    }
+
+    // só mensagens desta instalação; as antigas já foram tratadas ou perderam o sentido
+    function keepMine(arr) {
+        var k = [];
+        for (var i = 0; i < arr.size(); i++) {
+            var m = arr[i];
+            if (m instanceof Lang.Dictionary && m["sid"] != null && m["sid"].equals(sid)) { k.add(m); }
+        }
+        return k;
+    }
+
+    function clearAll() {
+        outbox = [];
+        sent = [];
+        busy = false;
+        fails = 0;
+        nextTry = 0;
+        save();
     }
 
     function onPhone(msg) {
@@ -76,6 +100,11 @@ class PhoneLink {
             if (toInt(sent[i]["id"], 0) > a) { keep.add(sent[i]); }
         }
         sent = keep;
+        var ko = [];
+        for (var j = 0; j < outbox.size(); j++) {
+            if (toInt(outbox[j]["id"], 0) > a) { ko.add(outbox[j]); }
+        }
+        outbox = ko;
         if (sent.size() > 0 && t - lastResend > 15000) { resend(); }
         save();
     }
@@ -107,6 +136,7 @@ class PhoneLink {
         lastHi = Sys.getTimer();
         if (outbox.size() == 0 && !busy) {
             busy = true;
+            busyAt = Sys.getTimer();
             try {
                 Comm.transmit({"t" => "hi", "sid" => sid}, null, new LinkListener(self, false));
             } catch (e) {
@@ -120,6 +150,7 @@ class PhoneLink {
         if (busy || outbox.size() == 0) { return; }
         if (Sys.getTimer() < nextTry) { return; }
         busy = true;
+        busyAt = Sys.getTimer();
         var m = outbox[0];
         var t0 = toInt(m["_t"], 0);
         var ago = (Sys.getTimer() - t0) / 1000;
@@ -165,6 +196,11 @@ class PhoneLink {
     // chamado a cada segundo pela tela
     function tick() {
         var t = Sys.getTimer();
+        if (busy && t - busyAt > 12000) {
+            busy = false;
+            txFail += 1;
+            nextTry = 0;
+        }
         if (outbox.size() == 0 && sent.size() > 0 && t - lastAckAt > 45000 && t - lastResend > 45000) {
             resend();
             return;
