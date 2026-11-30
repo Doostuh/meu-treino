@@ -2,11 +2,10 @@ using Toybox.WatchUi as Ui;
 using Toybox.System as Sys;
 using Toybox.Lang;
 
-// Botões do Forerunner 245:
-// START = ação principal (concluir série, pular descanso, confirmar)
-// UP / DOWN = ajustar valor (carga/reps, descanso ±15 s, RIR)
-// BACK = alternar carga/reps, pular pergunta
-// Segurar UP = menu
+// Botões, iguais ao treino de força nativo do Garmin:
+//   LAP (BACK, embaixo à direita) = série feita / começar a próxima
+//   START (em cima à direita)     = menu (pular exercício, encerrar, trocar treino)
+//   UP / DOWN                     = ajustar carga (na série) ou corrigir reps (no descanso)
 class MainDelegate extends Ui.BehaviorDelegate {
     var view;
 
@@ -15,82 +14,53 @@ class MainDelegate extends Ui.BehaviorDelegate {
         view = v;
     }
 
+    // START
     function onSelect() {
         var md = gModel;
         var m = md.mode();
-        if (m == M_SUM) {
-            Sys.exit();
-        } else if (m == M_PAIN) {
-            md.sendFinish(md.pain);
-        } else if (m == M_WAIT) {
-            if (!md.active && (md.hasPhone || md.pq.size() > 0)) { md.requestStart(); }
-            else { gLink.hello(); }
-        } else if (m == M_WARM) {
-            md.warmDone();
-        } else if (m == M_REST) {
-            if (md.rirShow) { md.confirmRir(); }
-            else { md.endRest(true); }
-        } else if (m == M_TIMED) {
-            md.timedPress();
-        } else if (m == M_ALLDONE) {
-            md.startFinish();
-        } else if (m == M_SET) {
-            var it = md.cur();
-            if (it != null && toInt(it[Q_TIME], 0) > 0) {
-                md.timedEnter();
-                md.timedStart();
-            } else {
-                md.doneSet(null);
-            }
-        }
+        if (m == M_SUM) { Sys.exit(); }
+        else if (m == M_PICK) { md.startPicked(); }
+        else if (m == M_PAIN) { md.sendFinish(md.pain); }
+        else if (m == M_ALLDONE) { md.startFinish(); }
+        else if (m == M_NOSYNC) { gLink.hello(); }
+        else { openMenu(); }
         Ui.requestUpdate();
         return true;
     }
 
+    // LAP / BACK
     function onBack() {
         var md = gModel;
         var m = md.mode();
         if (m == M_SUM) { Sys.exit(); return true; }
-        if (m == M_WAIT && !md.active) { return false; }
+        if (m == M_PICK || m == M_NOSYNC) { return false; }
         if (m == M_SET) {
-            md.sel = 1 - md.sel;
-        } else if (m == M_REST && md.rirShow) {
-            md.skipRir();
+            var it = md.cur();
+            if (it != null && toInt(it[Q_TIME], 0) > 0) { md.timedStart(); } else { md.doneSet(null); }
+        } else if (m == M_REST) {
+            md.skipRest();
         } else if (m == M_TIMED) {
-            md.tm = T_NONE;
+            md.timedPress();
+        } else if (m == M_ALLDONE) {
+            md.startFinish();
         } else if (m == M_PAIN) {
-            md.painMode = false;
-        } else {
-            openMenu();
+            md.sendFinish(md.pain);
         }
         Ui.requestUpdate();
         return true;
     }
 
-    function onPreviousPage() {
-        step(1);
-        return true;
-    }
+    function onPreviousPage() { step(1); return true; }
 
-    function onNextPage() {
-        step(-1);
-        return true;
-    }
+    function onNextPage() { step(-1); return true; }
 
     function step(dir) {
         var md = gModel;
         var m = md.mode();
-        if (m == M_SET) {
-            md.adjust(dir);
-        } else if (m == M_REST) {
-            if (md.rirShow) {
-                md.rirVal += dir;
-                if (md.rirVal < 0) { md.rirVal = 0; }
-                if (md.rirVal > 4) { md.rirVal = 4; }
-            } else {
-                md.addRest(dir * 15);
-            }
-        } else if (m == M_PAIN) {
+        if (m == M_PICK) { md.pick -= dir; }
+        else if (m == M_SET) { md.adjustKg(dir); }
+        else if (m == M_REST) { md.fixReps(dir); }
+        else if (m == M_PAIN) {
             md.pain += dir;
             if (md.pain < 0) { md.pain = 0; }
             if (md.pain > 10) { md.pain = 10; }
@@ -99,27 +69,18 @@ class MainDelegate extends Ui.BehaviorDelegate {
     }
 
     function onMenu() {
-        openMenu();
+        if (gModel.active) { openMenu(); }
         return true;
     }
 
     function openMenu() {
         var md = gModel;
         var menu = new Ui.Menu2({:title => "Treino " + md.wk});
-        var m = md.mode();
-        if (md.active) {
-            if (m == M_SET || m == M_TIMED || m == M_REST) {
-                menu.addItem(new Ui.MenuItem("Pular série", null, :skipSet, {}));
-                menu.addItem(new Ui.MenuItem("Pular exercício", null, :skipEx, {}));
-            }
-            menu.addItem(new Ui.MenuItem("Concluir treino", "salva no celular e no Garmin", :finish, {}));
-        } else if (md.hasPhone || md.pq.size() > 0) {
-            menu.addItem(new Ui.MenuItem("Iniciar treino " + md.nextKey, null, :start, {}));
-        }
-        menu.addItem(new Ui.ToggleMenuItem("Aviso FC recuperada", "vibra no descanso", :hrAlert, md.hrAlert, {}));
-        menu.addItem(new Ui.ToggleMenuItem("Vibrar 10 s antes", "do fim do descanso", :vib10, md.vib10, {}));
-        menu.addItem(new Ui.MenuItem("Sincronizar agora", null, :sync, {}));
-        menu.addItem(new Ui.MenuItem("Sair", null, :exit, {}));
+        menu.addItem(new Ui.MenuItem("Continuar", null, :resume, {}));
+        if (md.q.size() > 0) { menu.addItem(new Ui.MenuItem("Pular exercício", null, :skipEx, {})); }
+        menu.addItem(new Ui.MenuItem("Encerrar e salvar", null, :finish, {}));
+        menu.addItem(new Ui.MenuItem("Trocar de treino", "descarta este", :change, {}));
+        menu.addItem(new Ui.MenuItem("Descartar treino", null, :discard, {}));
         Ui.pushView(menu, new MainMenuDelegate(), Ui.SLIDE_UP);
     }
 }
@@ -132,63 +93,15 @@ class MainMenuDelegate extends Ui.Menu2InputDelegate {
     function onSelect(item) {
         var md = gModel;
         var id = item.getId();
-        if (id == :hrAlert) {
-            md.hrAlert = item.isEnabled();
-            md.saveCfg();
-            return;
-        }
-        if (id == :vib10) {
-            md.vib10 = item.isEnabled();
-            md.saveCfg();
-            return;
-        }
-        if (id == :exit) {
-            if (gRec.isOn()) {
-                var sub = new Ui.Menu2({:title => "Sair"});
-                sub.addItem(new Ui.MenuItem("Salvar e sair", "o treino segue no celular", :saveExit, {}));
-                sub.addItem(new Ui.MenuItem("Descartar gravação", "não salva no Garmin", :discardExit, {}));
-                sub.addItem(new Ui.MenuItem("Voltar", null, :back, {}));
-                Ui.pushView(sub, new ExitMenuDelegate(), Ui.SLIDE_LEFT);
-            } else {
-                Sys.exit();
-            }
-            return;
-        }
         Ui.popView(Ui.SLIDE_DOWN);
-        if (id == :skipSet) { md.skipSet(); }
-        else if (id == :skipEx) { md.skipExercise(); }
+        if (id == :skipEx) { md.skipExercise(); }
         else if (id == :finish) { md.startFinish(); }
-        else if (id == :start) { md.requestStart(); }
-        else if (id == :sync) { gLink.nextTry = 0; gLink.fails = 0; gLink.pump(); gLink.hello(); }
+        else if (id == :change) { md.discard(); }
+        else if (id == :discard) { md.discard(); Sys.exit(); }
         Ui.requestUpdate();
     }
 
     function onBack() {
         Ui.popView(Ui.SLIDE_DOWN);
-    }
-}
-
-class ExitMenuDelegate extends Ui.Menu2InputDelegate {
-    function initialize() {
-        Menu2InputDelegate.initialize();
-    }
-
-    function onSelect(item) {
-        var id = item.getId();
-        if (id == :saveExit) {
-            gModel.persist();
-            gRec.finish(true);
-            Sys.exit();
-        } else if (id == :discardExit) {
-            gModel.persist();
-            gRec.finish(false);
-            Sys.exit();
-        } else {
-            Ui.popView(Ui.SLIDE_RIGHT);
-        }
-    }
-
-    function onBack() {
-        Ui.popView(Ui.SLIDE_RIGHT);
     }
 }
