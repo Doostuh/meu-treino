@@ -6,4 +6,4 @@ simulator >/dev/null 2>&1 &
 sleep 8
 touch /app/shots/ready
 monkeydo /tmp/demo.prg fr245m > /app/shots/log.txt 2>&1 &
-sleep 52
+sleep 66

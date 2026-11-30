@@ -78,7 +78,7 @@ jobs:
           docker run --rm -e DISPLAY=:1 -v /tmp/.X11-unix:/tmp/.X11-unix -v "$PWD":/app --entrypoint /bin/bash ghcr.io/matco/connectiq-tester:latest /app/ci/watch_sim.sh &
           for i in $(seq 1 120); do [ -f shots/ready ] && break; sleep 1; done
           sleep 4
-          for i in $(seq -w 0 13); do import -display :1 -window root -crop 640x700+0+0 shots/s$i.png; sleep 3; done
+          for i in $(seq -w 0 17); do import -display :1 -window root -crop 640x700+0+0 shots/s$i.png; sleep 3; done
           wait
           ls shots
       - uses: actions/upload-artifact@v4
