@@ -66,8 +66,17 @@ jobs:
           ls -la MeuTreino*
       - name: Capturas no simulador (demonstração)
         continue-on-error: true
-        timeout-minutes: 15
-        run: docker run --rm -v "$PWD":/app --entrypoint /bin/bash ghcr.io/matco/connectiq-tester:latest /app/ci/watch_sim.sh
+        timeout-minutes: 8
+        run: |
+          mkdir -p shots
+          Xvfb :1 -screen 0 1280x1024x24 >/dev/null 2>&1 &
+          sleep 2
+          docker run --rm -e DISPLAY=:1 -v /tmp/.X11-unix:/tmp/.X11-unix -v "$PWD":/app --entrypoint /bin/bash ghcr.io/matco/connectiq-tester:latest /app/ci/watch_sim.sh &
+          for i in $(seq 1 120); do [ -f shots/ready ] && break; sleep 1; done
+          sleep 4
+          for i in $(seq -w 0 13); do ffmpeg -loglevel error -y -f x11grab -video_size 640x700 -i :1 -frames:v 1 shots/s$i.png; sleep 3; done
+          wait
+          ls shots
       - uses: actions/upload-artifact@v4
         continue-on-error: true
         with: { name: watch-shots, path: shots }
