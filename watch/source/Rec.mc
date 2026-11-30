@@ -26,8 +26,6 @@ class Recorder {
                 :sport => AR.SPORT_TRAINING,
                 :subSport => AR.SUB_SPORT_STRENGTH_TRAINING
             });
-            fKg = s.createField("carga", 0, Fit.DATA_TYPE_FLOAT, {:mesgType => Fit.MESG_TYPE_LAP, :units => "kg"});
-            fReps = s.createField("reps", 1, Fit.DATA_TYPE_UINT16, {:mesgType => Fit.MESG_TYPE_LAP, :units => "rep"});
             fVol = s.createField("volume", 2, Fit.DATA_TYPE_FLOAT, {:mesgType => Fit.MESG_TYPE_SESSION, :units => "kg"});
             fSets = s.createField("series", 3, Fit.DATA_TYPE_UINT16, {:mesgType => Fit.MESG_TYPE_SESSION, :units => "x"});
             s.start();
@@ -42,22 +40,16 @@ class Recorder {
         sets += 1;
         vol += kg100 * reps / 100.0;
         if (s == null) { return; }
+        // sem addLap: cada volta fazia o Garmin Connect falar "volta terminada"
         try {
-            fKg.setData(kg100 / 100.0);
-            fReps.setData(reps);
             fVol.setData(vol.toFloat());
             fSets.setData(sets);
-            s.addLap();
-            fKg.setData(0.0);
-            fReps.setData(0);
         } catch (e) { }
     }
 
     function restLap() {
         if (s == null) { return; }
-        try {
-            if (s.isRecording()) { s.addLap(); }
-        } catch (e) { }
+
     }
 
     function finish(save) {

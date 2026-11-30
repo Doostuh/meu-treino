@@ -55,7 +55,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: Compilar app do relógio (Connect IQ)
         run: |
-          docker run --rm -v "$PWD":/app -w /app/watch --entrypoint /bin/bash ghcr.io/matco/connectiq-tester:latest -c '
+          # SDK 7.4.3: com SDK 8.3 ou mais novo as mensagens relógio <-> celular param (bug conhecido da Garmin)
+          IMG=ghcr.io/matco/connectiq-tester:v2.2.0
+          docker pull -q $IMG || IMG=ghcr.io/matco/connectiq-tester:2.2.0
+          docker run --rm -v "$PWD":/app -w /app/watch --entrypoint /bin/bash $IMG -c '
             set -e
             monkeyc --version || true
             for d in fr245m fr245; do

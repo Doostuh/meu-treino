@@ -35,7 +35,9 @@ class PhoneLink {
         var d = msg.data;
         if (d instanceof Lang.Dictionary) {
             var t = d["t"];
-            if (t != null && t.equals("s")) {
+            if (t != null && t.equals("ping")) {
+                send({"t" => "pong", "n" => d["n"]});
+            } else if (t != null && t.equals("s")) {
                 ack(d["ak"]);
                 gModel.applyState(d, outbox.size() == 0 && sent.size() == 0);
                 if (outbox.size() > 0) { needHi = true; }

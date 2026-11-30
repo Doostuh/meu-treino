@@ -42,6 +42,13 @@ public class GarminLink {
     private Object pending = null;
     private String lastJson = "";
     private boolean sending = false;
+    private final java.util.LinkedList<String> log = new java.util.LinkedList<>();
+
+    synchronized void note(String m) {
+        String t = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
+        log.addFirst(t + " " + m);
+        while (log.size() > 15) log.removeLast();
+    }
 
     static synchronized GarminLink get(Context c) {
         if (inst == null) inst = new GarminLink(c.getApplicationContext());
@@ -58,19 +65,19 @@ public class GarminLink {
                 ciq = ConnectIQ.getInstance(ctx, ConnectIQ.IQConnectType.WIRELESS);
                 ciq.initialize(ctx, false, new ConnectIQ.ConnectIQListener() {
                     @Override public void onSdkReady() {
-                        ready = true; initializing = false; error = "";
+                        ready = true; initializing = false; error = ""; note("SDK pronto");
                         refreshDevices();
                         flush();
                     }
                     @Override public void onInitializeError(ConnectIQ.IQSdkErrorStatus status) {
-                        ready = false; initializing = false; error = String.valueOf(status);
+                        ready = false; initializing = false; error = String.valueOf(status); note("SDK erro: " + status);
                     }
                     @Override public void onSdkShutDown() {
                         ready = false; initializing = false;
                     }
                 });
             } catch (Throwable t) {
-                initializing = false; error = String.valueOf(t.getMessage());
+                initializing = false; error = String.valueOf(t.getMessage()); note("init falhou: " + t);
             }
         });
     }
@@ -79,22 +86,25 @@ public class GarminLink {
         if (!ready || ciq == null) return;
         try {
             List<IQDevice> known = ciq.getKnownDevices();
-            if (known == null) return;
+            if (known == null) { note("nenhum relógio conhecido"); return; }
             for (IQDevice d : known) {
                 boolean have = false;
                 for (IQDevice x : devices) if (x.getDeviceIdentifier() == d.getDeviceIdentifier()) have = true;
                 if (have) continue;
                 devices.add(d);
+                note("relógio: " + d.getFriendlyName());
                 try { devStatus.put(d.getDeviceIdentifier(), String.valueOf(ciq.getDeviceStatus(d))); } catch (Throwable ignored) { }
                 try {
                     ciq.registerForDeviceEvents(d, (device, status) -> {
                         devStatus.put(device.getDeviceIdentifier(), String.valueOf(status));
+                        note("status: " + status);
                         if (status == IQDevice.IQDeviceStatus.CONNECTED) { lastJson = ""; flush(); }
                         emitStatus();
                     });
                 } catch (Throwable ignored) { }
                 try {
                     ciq.registerForAppEvents(d, app, (device, iqApp, messages, status) -> {
+                        note("recebido do relógio (" + status + ")");
                         if (messages == null) return;
                         lastRecvAt = System.currentTimeMillis();
                         for (Object m : messages) {
@@ -105,10 +115,10 @@ public class GarminLink {
                             WorkoutNotifPlugin.emitWatch(ev);
                         }
                     });
-                } catch (Throwable ignored) { }
+                } catch (Throwable t) { note("registro falhou: " + t); }
             }
         } catch (Throwable t) {
-            error = String.valueOf(t.getMessage());
+            error = String.valueOf(t.getMessage()); note("dispositivos: " + t);
         }
     }
 
@@ -142,11 +152,12 @@ public class GarminLink {
                     ciq.sendMessage(d, app, msg, (device, iqApp, status) -> {
                         sending = false;
                         lastSend = String.valueOf(status);
+                        note("envio: " + status);
                         if (pending != null) flush();
                     });
                 } catch (Throwable t) {
                     sending = false;
-                    lastSend = "ERRO: " + t.getMessage();
+                    lastSend = "ERRO: " + t.getMessage(); note("envio falhou: " + t);
                 }
             }
             // garante que não trava se nenhum callback vier
@@ -186,6 +197,9 @@ public class GarminLink {
             arr.put(x);
         }
         o.put("devices", arr);
+        JSArray lg = new JSArray();
+        synchronized (this) { for (String x : log) lg.put(x); }
+        o.put("log", lg);
         return o;
     }
 
