@@ -732,7 +732,14 @@ function watchAct(m){ const S=load(), t=m.t; WSTAT.last=Date.now();
  if(id){ if(id<=(S.wAck||0)){ WSTAT.dup=(WSTAT.dup||0)+1; watchSync(true); return; } S.wAck=id; save(); }
  const ago=Math.max(0,+m.ago||0), A=S.active;
  if(t==="pong"){ WSTAT.pong=Date.now(); toast("Relógio respondeu: conexão OK nos dois sentidos"); if(document.getElementById("wstat")) watchPanel(); watchSync(true); return; }
- if(t==="start"){ if(!A){ const k=m.wk&&KEYS.includes(m.wk)?m.wk:S.next; startWorkout(k,{ago,fromWatch:true}); toast("Treino "+k+" iniciado pelo relógio"); } else watchSync(true); return; }
+ if(t==="start"){ const k=m.wk&&KEYS.includes(m.wk)?m.wk:S.next;
+  // início antigo que ficou preso no relógio (mais de 3 h): não sequestra o app
+  if(ago>3*3600){ watchSync(true); return; }
+  if(A&&A.key===k){ watchSync(true); return; }
+  if(A){ // o relógio manda: troca o treino aberto no celular pelo escolhido no relógio
+   if(Object.keys(A.sets||{}).length){ finishWorkout({fromWatch:true,pain:null}); } else { S.active=null; save(); stopRest(); stopTimed(); }
+  }
+  startWorkout(k,{ago,fromWatch:true}); try{ closeSheet(); }catch(e){} toast("Treino "+k+" iniciado pelo relógio"); return; }
  if(!A){ watchSync(true); return; }
  const redraw=()=>{ if(isFocus()) vFocus(); else if(tab==="home") rerenderKeep(); };
  if(t==="warm"){ if(A.cur==="warm"){ const n=nextAfter(A,-1); A.cur=n?n.i:null; save(); redraw(); } nativeSync(); return; }
