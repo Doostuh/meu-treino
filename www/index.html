@@ -685,11 +685,17 @@ function watchQueue(A,max,peekAll){ const C=JSON.parse(JSON.stringify(A)); C.set
   out.push([key,o.ex.n,j+1,p.n,Math.round((fv.kg||0)*100),fv.reps||0,o.ex.d==="—"?0:restSecOf(o.ex.d),tm?tm.sec:0,Math.round(kgStep(o.ex.n)*100),tm?tm.sides:1,tm?tm.holds:1]);
   C.sets[key]={ex:o.ex.n,kg:fv.kg,reps:fv.reps,t:0}; C.cur=advanceFrom(C,o); if(C.cur==null) break; }
  return out; }
+function watchPlans(){ const S=load(), keep=S.active, out=[];
+ try{ KEYS.forEach(k=>{ const P=newActive(k); S.active=P; const q=watchQueue(P,45,true), names=[], idx={};
+   const items=q.map(it=>{ const nm=it[1]; if(idx[nm]==null){ idx[nm]=names.length; names.push([nm,it[8],it[9],it[10]]); } return [it[0],idx[nm],it[2],it[3],it[4],it[5],it[6],it[7]]; });
+   let sub=""; try{ sub=workout(phaseNum(),k).sub.replace(/ • /g," · "); }catch(e){}
+   out.push({k,n:sub,x:names,q:items}); }); } finally{ S.active=keep; }
+ return out; }
 function watchMsg(){ const S=load(), A=S.active, m={t:"s"};
  if(!A){ m.ac=0; m.nk=S.next; try{ m.nn=workout(phaseNum(),S.next).sub.replace(/ • /g," · "); }catch(e){ m.nn=""; }
   if(S.lastFin&&Date.now()-S.lastFin.at<15*60000) m.fx=S.lastFin.x;
-  // treino seguinte já preparado: o relógio consegue iniciar mesmo longe do celular
-  try{ const P=newActive(S.next), keep=S.active; S.active=P; try{ m.pq=watchQueue(P,45,true); m.pt=progressOf(P).total; } finally{ S.active=keep; } m.wn=PROFILE.warm; m.ar=S.askRir?1:0; m.sp=PROFILE.spine?1:0; }catch(e){}
+  // os 5 treinos já preparados: no relógio dá para escolher e iniciar qualquer um, mesmo longe do celular
+  try{ m.pl=watchPlans(); m.sp=PROFILE.spine?1:0; }catch(e){}
   m.ak=S.wAck||0; return m; }
  const pg=progressOf(A); m.ac=1; m.wk=A.key; m.st=A.cur==="warm"?"warm":"set"; m.wn=PROFILE.warm; m.dn=pg.done; m.to=pg.total;
  m.el=Math.round((Date.now()-A.started)/1000); m.q=watchQueue(A,45); m.ak=S.wAck||0;
@@ -711,6 +717,9 @@ function watchAct(m){ const S=load(), t=m.t; WSTAT.last=Date.now();
  if(!A){ watchSync(true); return; }
  const redraw=()=>{ if(isFocus()) vFocus(); else if(tab==="home") rerenderKeep(); };
  if(t==="warm"){ if(A.cur==="warm"){ const n=nextAfter(A,-1); A.cur=n?n.i:null; save(); redraw(); } nativeSync(); return; }
+ if(m.wk&&m.wk!==A.key){ watchSync(true); return; }
+ if(t==="fix"){ const st=A.sets[String(m.k)]; if(st&&+m.r>=0){ st.reps=+m.r; save(); redraw(); } nativeSync(); return; }
+ if(t==="disc"){ S.active=null; save(); stopRest(); stopTimed(); wake(false); nativeStop(); render(); toast("Treino descartado pelo relógio"); return; }
  if(t==="done"){ const key=String(m.k); if(A.sets[key]){ watchSync(true); return; } const si=+key.split("#")[0], o=slots(A)[si]; if(!o){ watchSync(true); return; }
   const kg=(+m.kg||0)/100, reps=+m.r||0; if(A.busy) delete A.busy[si]; if(A.skip) delete A.skip[key];
   const pr=recordSet(o,key,kg,reps), st=A.sets[key]; st.src="w"; if(ago) st.t=Date.now()-ago*1000; if(+m.hr) st.hr=+m.hr; if(+m.hx) st.hx=+m.hx;
