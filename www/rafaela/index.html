@@ -707,7 +707,7 @@ function watchMsg(){ const S=load(), A=S.active, m={t:"s"};
  m.el=Math.round((Date.now()-A.started)/1000); m.q=watchQueue(A,45); m.ak=S.wAck||0;
  // passo a passo do exercício atual e dos próximos (até 4), para o "Ver execução" do relógio
  try{ const seen=new Set(); m.hw=[]; for(const it of m.q){ if(seen.has(it[1])) continue; seen.add(it[1]); const h=howFor(it[1]); m.hw.push([it[1],h?[h.p].concat(h.e||[]).slice(0,4):[]]); if(m.hw.length>=4) break; } }catch(e){}
- const resting=R.classList.contains("show")&&rEnd>Date.now(); m.rl=resting?Math.max(1,Math.round((rEnd-Date.now())/1000)):0; m.rd=resting?rDur:0;
+ const resting=R.classList.contains("show")&&rEnd>Date.now(); m.rl=resting?Math.max(1,Math.round((rEnd-Date.now())/1000)):0; m.rd=resting?rDur:0; if(resting) m.re=Math.round(rEnd/1000);
  try{ const e=etaInfo(A); m.em=e.mins; m.eh=e.hh; }catch(e){}
  m.ar=S.askRir?1:0; m.sp=PROFILE.spine?1:0;
  const lk=A.lastKey, ls=lk&&A.sets[lk], lo=ls&&slots(A)[+lk.split("#")[0]];
@@ -723,7 +723,7 @@ function watchSync(force){ if(!HASW) return; let m; try{ m=watchMsg(); }catch(e)
  if(m.q){ const ks=m.q.map(x=>x[0]+"|"+x[1]), last=WSIGQ?JSON.parse(WSIGQ):[], off=ks.length?last.indexOf(ks[0]):-1;
   // fila só andou (séries feitas do começo)? manda só o começo atualizado
   if(off>=0&&JSON.stringify(last.slice(off))===JSON.stringify(ks)){ m.qh=m.q.slice(0,3).map(x=>x.slice(0,11)); delete m.q; } else WSIGQ=JSON.stringify(ks); }
- const sig=JSON.stringify(Object.assign({},m,{el:0,rl:Math.round((m.rl||0)/5),em:0}));
+ const sig=JSON.stringify(Object.assign({},m,{el:0,rl:Math.round((m.rl||0)/5),em:0,re:0,rs:m.re||0}));
  if(!force&&sig===WLAST&&Date.now()-WLASTT<20000) return; WLAST=sig; WLASTT=Date.now(); NW.watchSend({msg:m}).catch(()=>{}); }
 function watchAct(m){ const S=load(), t=m.t; WSTAT.last=Date.now();
  // pacote com a fila inteira do relógio: aplica em ordem (repetidas são ignoradas pelo número)
@@ -753,7 +753,7 @@ function watchAct(m){ const S=load(), t=m.t; WSTAT.last=Date.now();
   const pr=recordSet(o,key,kg,reps), st=A.sets[key]; st.src="w"; if(ago) st.t=Date.now()-ago*1000; if(+m.hr) st.hr=+m.hr; if(+m.hx) st.hx=+m.hx;
   A.lastKey=key; A.pendRir=o.ex.d==="—"; A.cur=advanceFrom(A,o); delete FV[key]; save(); stopTimed();
   if(pr){ toast(ic("trophy",16)+" Novo recorde em "+esc(o.ex.n),"pr"); }
-  const rs=(+m.rs||0)-ago, pg=progressOf(A); if(rs>0&&pg.done<pg.total) restUntil(Date.now()+rs*1000,restSecOf(o.ex.d)||rs,true); else if(R.classList.contains("show")) stopRest(true);
+  const end=+m.re?(+m.re)*1000:Date.now()+((+m.rs||0)-ago)*1000, pg=progressOf(A); if(end>Date.now()+500&&pg.done<pg.total) restUntil(end,restSecOf(o.ex.d)||+m.rs,true); else if(R.classList.contains("show")) stopRest(true);
   redraw(); nativeSync(); return; }
  if(t==="rir"){ const st=A.sets[String(m.k)]; if(st){ st.rir=+m.v; A.pendRir=false; save(); Object.keys(FV).forEach(k=>delete FV[k]); redraw(); } nativeSync(); return; }
  if(t==="rest"){ const rs=(+m.rs||0)-(+m.rs?ago:0); if(rs>0) restUntil(Date.now()+rs*1000,Math.max(rDur,rs),true); else stopRest(true); nativeSync(); return; }

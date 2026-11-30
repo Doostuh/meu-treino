@@ -5,6 +5,7 @@ using Toybox.UserProfile as UP;
 using Toybox.Attention as Att;
 using Toybox.WatchUi as Ui;
 using Toybox.Lang;
+using Toybox.Time;
 
 const M_NOSYNC = 0;
 const M_PICK = 1;
@@ -126,6 +127,11 @@ class Model {
         ov[it[Q_KEY]] = [kg, curReps()];
     }
 
+    function epoch() { return Time.now().value(); }
+
+    // fim do descanso em hora "de relógio" (segundos desde 1970): igual no celular e no relógio
+    function restEndEpoch() { return epoch() + restLeft(); }
+
     function restLeft() {
         var l = restEnd - now();
         return l > 0 ? (l + 999) / 1000 : 0;
@@ -220,11 +226,12 @@ class Model {
             if (tm != T_NONE && (newKey == null || oldKey == null || !newKey.equals(oldKey))) { tm = T_NONE; }
         }
         var rl = toInt(d["rl"], 0);
+        if (d["re"] != null) { rl = toInt(d["re"], 0) - epoch(); if (rl < 0) { rl = 0; } }
         var mine = restLeft();
         if (rl > 0) {
             var df = mine - rl;
             if (df < 0) { df = -df; }
-            if (mine == 0 || df > 3) {
+            if (mine == 0 || df > 1) {
                 restEnd = now() + rl * 1000;
                 restDur = toInt(d["rd"], rl);
                 if (restDur < rl) { restDur = rl; }
@@ -387,7 +394,7 @@ class Model {
         if (reps == null) { reps = curReps(); }
         var rest = toInt(it[Q_REST], 0);
         var avg = setHrN > 0 ? setHrSum / setHrN : 0;
-        gLink.send({"t" => "done", "wk" => wk, "k" => key, "kg" => kg, "r" => reps, "rs" => rest, "hr" => avg, "hx" => setHrMax});
+        gLink.send({"t" => "done", "wk" => wk, "k" => key, "kg" => kg, "r" => reps, "rs" => rest, "re" => epoch() + rest, "hr" => avg, "hx" => setHrMax});
         gRec.setLap(kg, reps);
         // mudou a carga? as próximas séries do mesmo exercício já vêm com ela
         var ik = toInt(it[Q_KG], 0);
