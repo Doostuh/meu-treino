@@ -726,6 +726,8 @@ function watchSync(force){ if(!HASW) return; let m; try{ m=watchMsg(); }catch(e)
  const sig=JSON.stringify(Object.assign({},m,{el:0,rl:Math.round((m.rl||0)/5),em:0}));
  if(!force&&sig===WLAST&&Date.now()-WLASTT<20000) return; WLAST=sig; WLASTT=Date.now(); NW.watchSend({msg:m}).catch(()=>{}); }
 function watchAct(m){ const S=load(), t=m.t; WSTAT.last=Date.now();
+ // pacote com a fila inteira do relógio: aplica em ordem (repetidas são ignoradas pelo número)
+ if(t==="b"){ const arr=Array.isArray(m.a)?m.a:[]; arr.forEach(x=>{ if(x&&x.t){ if(!x.sid) x.sid=m.sid; try{ watchAct(x); }catch(e){} } }); watchSync(true); return; }
  if(t==="hi"){ if(m.sid&&m.sid!==S.wSid){ S.wSid=m.sid; S.wAck=0; save(); } WSIGQ=""; WSIGP=""; WSIGH=""; WPLSENT=""; watchSync(true); return; }
  // cada ação do relógio tem um número: aplica uma vez só e devolve a confirmação (ak)
  const id=+m.id||0; if(m.sid&&m.sid!==S.wSid){ S.wSid=m.sid; S.wAck=0; save(); }

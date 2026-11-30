@@ -29,6 +29,8 @@ class PhoneLink {
     var txFail = 0;
     var lastAk = -1;
     var busyAt = 0;
+    var lastTx = 0;
+    var force = false;
 
     function initialize() {
         var ob = App.Storage.getValue("ob");
@@ -126,6 +128,7 @@ class PhoneLink {
         m["sid"] = sid;
         m["_t"] = Sys.getTimer();
         outbox.add(m);
+        force = true;
         if (outbox.size() > 60) { outbox = outbox.slice(outbox.size() - 60, outbox.size()); }
         save();
         pump();
@@ -145,18 +148,29 @@ class PhoneLink {
         }
     }
 
+    // Manda TODA a fila num pacote só. Não espera o aviso de entrega do Garmin (que
+    // muitas vezes não vem): o que vale é a confirmação do celular (ak), que tira da fila.
     function pump() {
         if (off) { outbox = []; return; }
-        if (busy || outbox.size() == 0) { return; }
-        if (Sys.getTimer() < nextTry) { return; }
+        if (outbox.size() == 0) { return; }
+        var now = Sys.getTimer();
+        if (busy && now - busyAt < 3000) { return; }
+        if (!force && now - lastTx < 3000) { return; }
+        lastTx = now;
+        force = false;
         busy = true;
-        busyAt = Sys.getTimer();
-        var m = outbox[0];
-        var t0 = toInt(m["_t"], 0);
-        var ago = (Sys.getTimer() - t0) / 1000;
-        m["ago"] = ago > 0 && t0 > 0 ? ago : 0;
+        busyAt = now;
+        var n = outbox.size() > 20 ? 20 : outbox.size();
+        var a = [];
+        for (var i = 0; i < n; i++) {
+            var m = outbox[i];
+            var t0 = toInt(m["_t"], 0);
+            var ago = (now - t0) / 1000;
+            m["ago"] = ago > 0 && t0 > 0 ? ago : 0;
+            a.add(m);
+        }
         try {
-            Comm.transmit(m, null, new LinkListener(self, true));
+            Comm.transmit({"t" => "b", "sid" => sid, "a" => a}, null, new LinkListener(self, false));
         } catch (e) {
             busy = false;
             onFail();
@@ -175,9 +189,7 @@ class PhoneLink {
             outbox = outbox.slice(1, outbox.size());
             save();
         }
-        if (outbox.size() > 0) {
-            pump();
-        } else if (needHi) {
+        if (outbox.size() == 0 && needHi) {
             needHi = false;
             hello();
         }
@@ -196,15 +208,8 @@ class PhoneLink {
     // chamado a cada segundo pela tela
     function tick() {
         var t = Sys.getTimer();
-        if (busy && t - busyAt > 12000) {
-            busy = false;
-            txFail += 1;
-            nextTry = 0;
-        }
-        if (outbox.size() == 0 && sent.size() > 0 && t - lastAckAt > 45000 && t - lastResend > 45000) {
-            resend();
-            return;
-        }
+        if (busy && t - busyAt > 3000) { busy = false; }
+        if (sent.size() > 0) { resend(); }
         if (outbox.size() > 0) {
             pump();
         } else if (!busy && (!gModel.hasPhone && t - lastHi > 8000 || t - gModel.lastPhone > 60000 && t - lastHi > 30000)) {
