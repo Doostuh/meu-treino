@@ -182,6 +182,31 @@ class Model {
         done = toInt(d["dn"], 0);
         total = toInt(d["to"], 0);
         var nq = d["q"];
+        var qh = d["qh"];
+        if (!(nq instanceof Lang.Array) && qh instanceof Lang.Array && qh.size() > 0) {
+            // só o começo da fila veio: encaixa na fila que o relógio já tem
+            var k0 = qh[0][Q_KEY];
+            var pos = -1;
+            for (var i = 0; i < q.size(); i++) { if (q[i][Q_KEY].equals(k0)) { pos = i; break; } }
+            if (pos < 0) {
+                gLink.hello();
+            } else {
+                var oldK = q.size() > 0 ? q[0][Q_KEY] : null;
+                if (pos > 0) { q = q.slice(pos, q.size()); }
+                for (var h = 0; h < qh.size(); h++) {
+                    for (var j = 0; j < q.size(); j++) {
+                        if (q[j][Q_KEY].equals(qh[h][Q_KEY])) {
+                            var it = qh[h];
+                            var keep = q[j];
+                            q[j] = [it[0], it[1], it[2], it[3], it[4], it[5], it[6], it[7], it[8], it[9], it[10],
+                                    keep.size() > Q_IMG ? keep[Q_IMG] : "", keep.size() > Q_ALTS ? keep[Q_ALTS] : []];
+                            break;
+                        }
+                    }
+                }
+                if (tm != T_NONE && (oldK == null || !oldK.equals(k0))) { tm = T_NONE; }
+            }
+        }
         if (nq instanceof Lang.Array) {
             var oldKey = q.size() > 0 ? q[0][Q_KEY] : null;
             q = nq;

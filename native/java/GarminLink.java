@@ -47,6 +47,7 @@ public class GarminLink {
     private Object pending = null;
     private String lastJson = "";
     private boolean sending = false;
+    private String sendInfo = "";
     private final java.util.LinkedList<String> log = new java.util.LinkedList<>();
 
     synchronized void note(String m) {
@@ -116,6 +117,7 @@ public class GarminLink {
                         lastRecvAt = System.currentTimeMillis();
                         for (Object m : messages) {
                             Object j = toJson(m);
+                            if (j instanceof JSObject) note("  tipo " + ((JSObject) j).optString("t") + " id " + ((JSObject) j).optString("id"));
                             JSObject ev = new JSObject();
                             ev.put("type", "watch");
                             ev.put("m", j);
@@ -138,6 +140,7 @@ public class GarminLink {
     void send(JSONObject msg) {
         if (msg == null) return;
         String js = msg.toString();
+        sendInfo = msg.optString("t") + " " + js.length() + "B";
         pending = toJava(msg);
         if (js.equals(lastJson) && System.currentTimeMillis() - lastSendAt < 15000) { pending = null; return; }
         lastJson = js;
@@ -150,6 +153,7 @@ public class GarminLink {
             if (!ready || ciq == null || pending == null || sending) return;
             if (devices.isEmpty()) refreshDevices();
             final Object msg = pending;
+            final String info = sendInfo;
             pending = null;
             lastSendAt = System.currentTimeMillis();
             for (IQDevice d : devices) {
@@ -159,7 +163,7 @@ public class GarminLink {
                     ciq.sendMessage(d, app, msg, (device, iqApp, status) -> {
                         sending = false;
                         lastSend = String.valueOf(status);
-                        note("envio: " + status);
+                        note("envio " + info + ": " + status);
                         if (pending != null) flush();
                     });
                 } catch (Throwable t) {

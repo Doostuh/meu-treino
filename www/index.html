@@ -710,10 +710,17 @@ function watchMsg(){ const S=load(), A=S.active, m={t:"s"};
  if(S.askRir&&ls&&lo&&ls.rir==null&&!ls.w&&!timedOf(lo.ex.r)&&Date.now()-ls.t<5*60000){ m.rk=lk; m.rn=`${lo.ex.n.split(" ").slice(0,2).join(" ")} ${fmtKg(ls.kg)}x${ls.reps}`; }
  if(ls&&ls.pr&&Date.now()-ls.t<60000) m.pr=ls.ex+"@"+lk;
  return m; }
-function watchSync(force){ if(!HASW) return; let m; try{ m=watchMsg(); }catch(e){ return; } const sig=JSON.stringify(Object.assign({},m,{el:0,rl:Math.round((m.rl||0)/5),em:0}));
+let WSIGQ="", WSIGP="";
+// mensagens pequenas: a fila inteira e os 6 treinos só vão quando mudam (ou quando o relógio pede)
+function watchSync(force){ if(!HASW) return; let m; try{ m=watchMsg(); }catch(e){ return; }
+ if(m.pl){ const sp=JSON.stringify(m.pl); if(sp===WSIGP) delete m.pl; else WSIGP=sp; }
+ if(m.q){ const ks=m.q.map(x=>x[0]+"|"+x[1]), last=WSIGQ?JSON.parse(WSIGQ):[], off=ks.length?last.indexOf(ks[0]):-1;
+  // fila só andou (séries feitas do começo)? manda só o começo atualizado
+  if(off>=0&&JSON.stringify(last.slice(off))===JSON.stringify(ks)){ m.qh=m.q.slice(0,3).map(x=>x.slice(0,11)); delete m.q; } else WSIGQ=JSON.stringify(ks); }
+ const sig=JSON.stringify(Object.assign({},m,{el:0,rl:Math.round((m.rl||0)/5),em:0}));
  if(!force&&sig===WLAST&&Date.now()-WLASTT<20000) return; WLAST=sig; WLASTT=Date.now(); NW.watchSend({msg:m}).catch(()=>{}); }
 function watchAct(m){ const S=load(), t=m.t; WSTAT.last=Date.now();
- if(t==="hi"){ watchSync(true); return; }
+ if(t==="hi"){ WSIGQ=""; WSIGP=""; watchSync(true); return; }
  // cada ação do relógio tem um número: aplica uma vez só e devolve a confirmação (ak)
  const id=+m.id||0; if(id){ if(id<=(S.wAck||0)){ watchSync(true); return; } S.wAck=id; save(); }
  const ago=Math.max(0,+m.ago||0), A=S.active;
@@ -755,7 +762,7 @@ async function watchPanel(){ const el=document.getElementById("wstat"); if(!el) 
  document.getElementById("wopen").onclick=()=>{ NW.watchOpen().catch(()=>{}); toast("Confirme no relógio"); };
  document.getElementById("wsync").onclick=()=>{ watchSync(true); toast("Enviado"); setTimeout(watchPanel,2500); };
  document.getElementById("wping").onclick=()=>{ const t0=Date.now(); NW.watchSend({msg:{t:"ping",n:t0}}).catch(()=>{}); toast("Teste enviado…");
-  setTimeout(()=>{ if(!(WSTAT.pong>t0)) toast("Sem resposta do relógio em 10 s. Veja o registro abaixo."); watchPanel(); },10000); }; }
+  setTimeout(()=>{ if(!(WSTAT.pong>t0)) toast("Sem resposta do relógio em 25 s. Veja o registro abaixo."); watchPanel(); },25000); }; }
 if(NW){ NW.addListener("action",d=>{ const S=load(), A=S.active; if(!A) return;
  if(d.type==="done"){ if(A.sets[d.key]) return nativeSync(); const si=+String(d.key).split("#")[0], o=slots(A)[si]; if(!o) return; const kg=+d.kg||0, reps=+d.reps||0;
   const prevBest=bestFor(o.ex.n), cur=e1rm(kg,reps), sessBest=Math.max(0,...Object.values(A.sets).filter(x=>x.ex===o.ex.n&&!x.w).map(x=>e1rm(x.kg,x.reps)));
