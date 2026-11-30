@@ -908,7 +908,22 @@ async function autoBackup(force){ const s0=load(), t0=todayISO(); if(NW&&NW.save
 
 /* ---------- fontes de corrida ---------- */
 const RUN_SRC={plan:"plano fixo",manual:"registro manual",intervals:"intervals.icu",strava:"Strava"};
-function realRuns(){ const s=load(), r=s.runSource; if(!r||r==="plan") return false; if(r==="strava") return stravaOn(); if(r==="intervals") return !!(s.icu&&s.icu.ok); return true; }
+/* ---------- calendário do Runna (iCal) ---------- */
+function runnaType(t){ t=(t||"").toLowerCase(); if(/long|longão|longao|longo/.test(t)) return "long"; if(/interval|tiro|tempo|fartlek|track|pista|repeti|progress|threshold|limiar|ritmo|hill|subida/.test(t)) return "tiro"; return "leve"; }
+function parseICS(txt){ const lines=txt.replace(/\r?\n[ \t]/g,"").split(/\r?\n/), out=[]; let ev=null;
+ for(const ln of lines){ if(ln==="BEGIN:VEVENT") ev={}; else if(ln==="END:VEVENT"){ if(ev&&ev.iso) out.push(ev); ev=null; }
+  else if(ev){ const i=ln.indexOf(":"); if(i<0) continue; const k=ln.slice(0,i), v=ln.slice(i+1);
+   if(k.startsWith("DTSTART")){ const m=v.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?/); if(m){ if(m[4]&&m[7]) ev.iso=localISO(new Date(Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+m[6]))); else ev.iso=`${m[1]}-${m[2]}-${m[3]}`; } }
+   else if(k.startsWith("SUMMARY")) ev.title=v.replace(/\\,/g,",").replace(/\\n/g," ").trim(); } }
+ return out; }
+async function runnaSync(loud){ const s=load(), R=s.runna=s.runna||{}; if(!R.url){ if(loud) toast("Cole o link do calendário do Runna"); return; }
+ try{ const url=R.url.replace(/^webcal:/i,"https:"); const r=await fetch(url,{cache:"no-store"}); if(!r.ok) throw new Error("erro "+r.status);
+  const evs=parseICS(await r.text()).filter(e=>!/descanso|rest day|strength|força|mobility|mobilidade|pilates/i.test(e.title||"")).map(e=>({iso:e.iso,title:e.title||"Corrida",type:runnaType(e.title)}));
+  const by={}; evs.forEach(e=>{ if(!by[e.iso]) by[e.iso]=e; }); R.events=Object.values(by).sort((a,b)=>a.iso.localeCompare(b.iso)); R.lastSync=Date.now(); s.runSource="runna"; save();
+  if(loud) toast(`Runna: ${R.events.filter(e=>e.iso>=todayISO()).length} corridas planejadas`); if(tab==="home") render(); }
+ catch(e){ if(loud) toast("Não consegui ler o calendário do Runna: "+esc(e.message||e)); } }
+setTimeout(()=>{ const s=load(); if(s.runSource==="runna"&&s.runna&&s.runna.url&&Date.now()-(s.runna.lastSync||0)>3*36e5) runnaSync(false); },2500);
+function realRuns(){ const s=load(), r=s.runSource; if(!r||r==="plan"||r==="runna") return false; if(r==="strava") return stravaOn(); if(r==="intervals") return !!(s.icu&&s.icu.ok); return true; }
 function mergeRuns(list,src){ const s=load(), by={}; (s.runs||[]).forEach(x=>by[x.id]=x); list.forEach(x=>{ x.src=src; by[x.id]=x; }); s.runs=Object.values(by).sort((a,b)=>a.date.localeCompare(b.date)); save(); }
 function icuAuth(){ return "Basic "+btoa("API_KEY:"+(load().icu.key||"").trim()); }
 async function icuFetch(path){ const r=await fetch("https://intervals.icu/api/v1"+path,{headers:{Authorization:icuAuth(),Accept:"application/json"}}); if(r.status===401||r.status===403) throw new Error("chave de API inválida"); if(!r.ok) throw new Error("erro "+r.status); return r.json(); }
@@ -938,9 +953,16 @@ function runSheet(dateISO){ const s=load();
   closeSheet(); const na=checkAchievements(); rerenderKeep(); toast(na.length?"Corrida salva • Conquista: "+esc(na[0]):"Corrida salva"); };
 }
 function runSourcePanel(){ const s=load(), el=document.getElementById("runsrc"); if(!el) return; if(!PROFILE.runs){ el.closest(".sec").remove(); const cr=app.querySelector('[data-tg="countRuns"]'); if(cr) cr.closest(".switch").remove(); return; } const src=s.runSource||"plan"; s.icu=s.icu||{};
- const opts=[["plan","Plano fixo"],["manual","Manual"],["intervals","intervals.icu"],["strava","Strava"]];
+ const opts=[["plan","Fixo"],["runna","Runna"],["manual","Manual"],["intervals","intervals"],["strava","Strava"]];
  let body="";
  if(src==="plan") body=`<p class="small mut" style="margin:0">O app considera um tiro na terça e um longão no sábado. Na tela inicial, toque no dia da corrida para marcar como não feita.</p>`;
+ if(src==="runna"){ const R=s.runna||{}; body=R.events&&R.events.length?`<div class="lrow" style="padding-top:0"><div><b>Calendário do Runna conectado</b><div class="small mut">${R.events.filter(e=>e.iso>=todayISO()).length} corridas planejadas daqui pra frente${R.lastSync?" • atualizado "+new Date(R.lastSync).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):""}</div>
+   <div class="small" style="margin-top:6px;color:var(--info)">${R.events.filter(e=>e.iso>=todayISO()).slice(0,4).map(e=>fmtDay(e.iso).split(",")[0]+": "+esc(e.title)).join("<br>")}</div></div></div>
+   <button class="btn2" id="rnsync">Atualizar agora</button><div class="gap"></div><button class="btn2 danger" id="rnoff">Desconectar</button>`
+  :`<p class="small mut" style="margin:0">O app usa as corridas planejadas do seu plano no Runna (tiros, longões, leves) em vez de terça e sábado fixos, e atualiza sozinho quando você mexe no Runna.</p>
+   <div class="reco"><i></i><div>No Runna: <b>Perfil → Connected Apps &amp; Devices → Calendars → Other</b> e copie o link do calendário (iCal).</div></div>
+   <label class="l" for="rnurl">Link do calendário do Runna</label><input class="field" id="rnurl" value="${esc(R.url||"")}" placeholder="webcal://… ou https://…" autocomplete="off">
+   <div class="gap"></div><button class="cta" id="rnon">Conectar</button>`; }
  if(src==="manual") body=`<p class="small mut" style="margin:0 0 12px">Você registra cada corrida (distância, tempo, tipo). Na tela inicial, também dá para tocar no dia da semana para registrar.</p><button class="btn2" id="addrun">${ic("plus",16)} Registrar corrida</button>`;
  if(src==="intervals") body=s.icu.ok?`<div class="lrow" style="padding-top:0"><div><b>${esc(s.icu.athlete||"Conta conectada")}</b><div class="small mut">${(s.runs||[]).filter(r=>r.src==="intervals").length} corridas importadas${s.icu.lastSync?" • última sincronização "+new Date(s.icu.lastSync).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):""}</div></div></div>
    <button class="btn2" id="icsync">Sincronizar agora</button><div class="gap"></div><button class="btn2 danger" id="icoff">Desconectar</button>`
@@ -950,9 +972,12 @@ function runSourcePanel(){ const s=load(), el=document.getElementById("runsrc");
    <label class="l" for="ickey">Chave de API</label><input class="field" id="ickey" type="password" value="${esc(s.icu.key||"")}" autocomplete="off">
    <div class="gap"></div><button class="cta" id="icon">Conectar</button>`;
  if(src==="strava") body=`<p class="small mut" style="margin:0 0 12px">Desde junho de 2026, o Strava só libera a API para quem paga a assinatura de desenvolvedor. Se você assinar, preencha os dados abaixo. Caso contrário, use o intervals.icu, que é gratuito.</p><div id="stv"></div>`;
- el.innerHTML=`<div class="seg" style="grid-template-columns:repeat(4,1fr);margin-top:0">${opts.map(([k,l])=>`<button data-src="${k}" class="${k===src?"on":""}" style="font-size:12px;padding:8px 2px">${l}</button>`).join("")}</div><div style="margin-top:12px">${body}</div>`;
+ el.innerHTML=`<div class="seg" style="grid-template-columns:repeat(5,1fr);margin-top:0">${opts.map(([k,l])=>`<button data-src="${k}" class="${k===src?"on":""}" style="font-size:12px;padding:8px 2px">${l}</button>`).join("")}</div><div style="margin-top:12px">${body}</div>`;
  el.querySelectorAll("[data-src]").forEach(b=>b.onclick=()=>{ s.runSource=b.dataset.src; save(); runSourcePanel(); });
  const ar=document.getElementById("addrun"); if(ar) ar.onclick=()=>runSheet();
+ const rn1=document.getElementById("rnon"); if(rn1) rn1.onclick=async()=>{ s.runna=s.runna||{}; s.runna.url=document.getElementById("rnurl").value.trim(); save(); await runnaSync(true); runSourcePanel(); };
+ const rn2=document.getElementById("rnsync"); if(rn2) rn2.onclick=async()=>{ await runnaSync(true); runSourcePanel(); };
+ const rn3=document.getElementById("rnoff"); if(rn3) rn3.onclick=()=>ask("Desconectar o Runna?","O app volta a considerar terça e sábado.","Desconectar",()=>{ s.runna={}; s.runSource="plan"; save(); vCfg(); },true);
  const kk=document.getElementById("ickey"); if(kk) kk.onchange=e=>{ s.icu.key=e.target.value.trim(); save(); };
  const ic1=document.getElementById("icon"); if(ic1) ic1.onclick=()=>{ s.icu.key=document.getElementById("ickey").value.trim(); save(); icuConnect(); };
  const ic2=document.getElementById("icsync"); if(ic2) ic2.onclick=()=>icuSync(true);
@@ -1030,7 +1055,10 @@ function previewWorkout(ph,k){ const s=load(), next=s.next;
 const RUN_NAME={tiro:"Tiro / intervalado",long:"Longão"};
 function addDays(iso,n){ const d=parseISO(iso); d.setDate(d.getDate()+n); return localISO(d); }
 function plannedRuns(fromISO,toISO){ const s=load(), mv=s.runMoves||{}, skip=new Set(s.skipRuns||[]), out=[];
- for(let iso=addDays(fromISO,-7); PROFILE.runs&&iso<=addDays(toISO,7); iso=addDays(iso,1)){ const wd=parseISO(iso).getDay(); if(!RUN[wd]) continue;
+ const RN=s.runSource==="runna"&&s.runna&&s.runna.events?s.runna.events:null, byDay={}; if(RN) RN.forEach(e=>byDay[e.iso]=e);
+ for(let iso=addDays(fromISO,-7); PROFILE.runs&&iso<=addDays(toISO,7); iso=addDays(iso,1)){ const wd=parseISO(iso).getDay();
+  if(RN){ const e=byDay[iso]; if(!e) continue; const target=Object.prototype.hasOwnProperty.call(mv,iso)?mv[iso]:iso; if(target>=fromISO&&target<=toISO) out.push({iso:target,base:iso,type:e.type,title:e.title,moved:target!==iso,skipped:skip.has(iso)}); continue; }
+  if(!RUN[wd]) continue;
   const target=Object.prototype.hasOwnProperty.call(mv,iso)?mv[iso]:iso; if(target>=fromISO&&target<=toISO) out.push({iso:target,base:iso,type:wd===2?"tiro":"long",moved:target!==iso,skipped:skip.has(iso)}); }
  (s.runExtra||[]).forEach(x=>{ if(x.iso>=fromISO&&x.iso<=toISO) out.push({iso:x.iso,base:null,id:x.id,type:x.type,extra:true,skipped:false}); });
  return out.sort((a,b)=>a.iso.localeCompare(b.iso)); }
@@ -1064,8 +1092,8 @@ function daySheet(iso){ const s=load(), d=parseISO(iso), today=todayISO(), past=
 const LEGK=KEYS.filter(k=>/QUADR|PERNA|GLÚTEO/i.test(PLAN.phases[Object.keys(PLAN.phases)[0]].w[k].sub||""));
 function runWarning(k){ if(!LEGK.includes(k)||realRuns()) return null; const t=todayISO();
  const today=runsPlannedOn(t).find(r=>!r.skipped), tom=runsPlannedOn(addDays(t,1)).find(r=>!r.skipped);
- if(today) return `Hoje tem ${today.type==="long"?"longão":"tiro"}. Perna pesada no mesmo dia compromete a corrida e a recuperação. Faça um treino de superiores (A, B ou E) e deixe o ${k} para depois.`;
- if(tom) return `Amanhã tem ${tom.type==="long"?"longão":"tiro"}. Perna pesada hoje atrapalha a corrida. Faça um treino de superiores e deixe o ${k} para depois da corrida.`;
+ if(today) return `Hoje tem ${today.type==="long"?"longão":today.type==="leve"?"corrida leve":"tiro"}. Perna pesada no mesmo dia compromete a corrida e a recuperação. Faça um treino de superiores (${KEYS.filter(x=>!LEGK.includes(x)).join(", ")}) e deixe o ${k} para depois.`;
+ if(tom) return `Amanhã tem ${tom.type==="long"?"longão":tom.type==="leve"?"corrida leve":"tiro"}. Perna pesada hoje atrapalha a corrida. Faça um treino de superiores e deixe o ${k} para depois da corrida.`;
  return null; }
 function streakWeeks(){ const ss=load().sessions; let n=0; let w=monday(new Date()); const cnt=d=>ss.filter(x=>{ const t=parseISO(localISO(x.date)); return t>=d && t<new Date(d.getTime()+7*864e5); }).length;
  if(cnt(w)<3) w=new Date(w.getTime()-7*864e5); while(cnt(w)>=3){ n++; w=new Date(w.getTime()-7*864e5); } return n; }
@@ -1083,7 +1111,7 @@ function vHome(){
  app.innerHTML=`<div class="wrap">
  <div class="top"><div class="hello"><div><div class="eyebrow">${greet}, ${esc(PROFILE.name)}</div><h1>Hoje</h1></div><button class="lvl" id="lvl" style="--p:${levelInfo().pct}" aria-label="Nível e conquistas"><span>${levelInfo().L}</span></button></div><p class="quote">${esc(quoteOfDay())}</p></div>
  <div class="week">${days.map(x=>`<div class="day ${x.iso===today?"today":""} ${x.done?"done":""}"><div class="d">${DOW[x.d.getDay()]}</div><div class="n">${x.d.getDate()}</div>${(()=>{ const rr=runsOn(x.iso), km=rr.reduce((a,r)=>a+r.km,0), pl=realRuns()?[]:runsPlannedOn(x.iso), sk=pl.length&&pl.every(r=>r.skipped);
-  const lbl=x.done?x.done.join("")+((km||pl.some(r=>!r.skipped))?`<span style="color:var(--info)">·</span>`:""):km?`<span style="color:var(--info)">${fmtKg(km)}k</span>`:pl.length?(pl[0].type==="tiro"?"TIRO":"LONG"):"";
+  const lbl=x.done?x.done.join("")+((km||pl.some(r=>!r.skipped))?`<span style="color:var(--info)">·</span>`:""):km?`<span style="color:var(--info)">${fmtKg(km)}k</span>`:pl.length?(pl[0].type==="tiro"?"TIRO":pl[0].type==="leve"?"LEVE":"LONG"):"";
   return `<div class="m ${!x.done&&(pl.length||km)?"run":""}" style="${sk&&!x.done?"text-decoration:line-through;opacity:.5":""}">${lbl}</div>`; })()}</div>`).join("")}</div>
  <div class="hero">
   <div class="eyebrow" style="color:#ffb59c">Próximo da fila • Fase ${ph}</div>
