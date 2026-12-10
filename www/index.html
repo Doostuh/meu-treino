@@ -584,7 +584,8 @@ function load(){ if(mem) return mem; let d=null; try{ d=JSON.parse(localStorage.
  if(mem.active && mem.active.v!==2) mem.active=null; if(!mem.swaps) mem.swaps={};
  // nov/2026: nova divisão Empurrar/Puxar/Pernas (A–F). Trocas fixas antigas apontavam para outra ordem de exercícios.
  if(PROFILE.id==="adriano"&&mem.split!==3){ mem.split=3; mem.start=localISO(new Date()); mem.phaseOverride=null; mem.swaps={}; mem.next=KEYS[0]; if(mem.active&&!Object.keys(mem.active.sets||{}).length) mem.active=null; try{ localStorage.setItem(LS,JSON.stringify(mem)); }catch(e){} }
- if(!KEYS.includes(mem.next)) mem.next=KEYS[0]; return mem; }
+ if(!KEYS.includes(mem.next)) mem.next=KEYS[0];
+ if(mem.active&&mem.active.cur==="warm"&&!HASWARM) mem.active.cur=null; return mem; }
 function save(){ try{ localStorage.setItem(LS,JSON.stringify(mem)); }catch(e){} }
 function todayISO(){ const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); }
 function parseISO(s){ const [y,m,d]=s.slice(0,10).split("-").map(Number); return new Date(y,m-1,d); }
@@ -1336,7 +1337,16 @@ function showInfo(e){ e=Object.assign({},EX[e.n]||{},e);
   <div class="gap"></div><button class="cta" style="margin-top:0" onclick="closeSheet()">Fechar</button>`); }
 
 /* ---------- sons ---------- */
-const AUD={}; function playSound(name){ const s=load(); if(NW){ NW.playSound({name,alarm:!!s.alarmSound}).catch(()=>{}); return; }
+// No iPhone o app web pausava a música ao tocar som. "ambient" faz o som do app tocar por cima da música.
+const IOSWEB=!NW&&/iP(hone|ad|od)/.test(navigator.userAgent);
+try{ if(navigator.audioSession) navigator.audioSession.type="ambient"; }catch(e){}
+const AUD={}, ABUF={}; let relT=null;
+function releaseAudio(){ clearTimeout(relT); relT=setTimeout(()=>{ try{ if(actx&&actx.state==="running") actx.suspend(); }catch(e){} },2500); }
+async function playBuf(name){ actx=actx||new (window.AudioContext||window.webkitAudioContext)(); if(actx.resume) await actx.resume();
+ if(!ABUF[name]){ const r=await fetch("sounds/rest_"+name+".wav"); ABUF[name]=await actx.decodeAudioData(await r.arrayBuffer()); }
+ const src=actx.createBufferSource(); src.buffer=ABUF[name]; src.connect(actx.destination); src.start(); releaseAudio(); }
+function playSound(name){ const s=load(); if(NW){ NW.playSound({name,alarm:!!s.alarmSound}).catch(()=>{}); return; }
+ if(IOSWEB){ playBuf(name).catch(()=>beep()); return; }
  try{ const a=AUD[name]||(AUD[name]=new Audio("sounds/rest_"+name+".wav")); a.volume=1; a.currentTime=0; a.play().catch(()=>beep()); }catch(e){ beep(); } }
 
 /* ---------- tempo aprendido ---------- */
@@ -1635,8 +1645,8 @@ function painSheet(cb){ if(!PROFILE.spine){ cb(null); return; }
 
 /* ---------- rest timer ---------- */
 const R=document.getElementById("rest"); let rEnd=0,rDur=0,rInt=null,actx=null;
-function beep(){ try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)(); [0,.22,.44].forEach((o,i)=>{ const os=actx.createOscillator(),g=actx.createGain(); os.frequency.value=i===2?1175:880; os.connect(g); g.connect(actx.destination); const t=actx.currentTime+o; g.gain.setValueAtTime(.28,t); g.gain.exponentialRampToValueAtTime(.001,t+.18); os.start(t); os.stop(t+.2); }); }catch(e){} }
-function startRest(sec){ try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)(); actx.resume&&actx.resume(); }catch(e){} restUntil(Date.now()+sec*1000,sec); }
+function beep(){ try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)(); [0,.22,.44].forEach((o,i)=>{ const os=actx.createOscillator(),g=actx.createGain(); os.frequency.value=i===2?1175:880; os.connect(g); g.connect(actx.destination); const t=actx.currentTime+o; g.gain.setValueAtTime(.28,t); g.gain.exponentialRampToValueAtTime(.001,t+.18); os.start(t); os.stop(t+.2); }); if(actx.resume) actx.resume(); releaseAudio(); }catch(e){} }
+function startRest(sec){ if(!IOSWEB){ try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)(); actx.resume&&actx.resume(); }catch(e){} } restUntil(Date.now()+sec*1000,sec); }
 function restUntil(end,dur,fromNative){ rEnd=end; rDur=dur||Math.max(1,Math.round((end-Date.now())/1000)); lastTick=0; R.classList.add("show"); R.classList.remove("end"); clearInterval(rInt); rInt=setInterval(rTick,250); if(isFocus()) vFocus(); rTick(); if(!fromNative) nativeSync(); }
 function stopRest(fromNative){ clearInterval(rInt); R.classList.remove("show","end"); lastTick=0; if(!fromNative) nativeSync(); if(isFocus()&&document.querySelector(".restv")) vFocus(); }
 function rLeft(){ return Math.max(0,Math.ceil((rEnd-Date.now())/1000)); }
