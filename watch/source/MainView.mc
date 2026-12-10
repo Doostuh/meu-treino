@@ -3,6 +3,7 @@ using Toybox.Graphics as Gfx;
 using Toybox.System as Sys;
 using Toybox.Timer;
 using Toybox.Lang;
+using Toybox.Math;
 
 class MainView extends Ui.View {
     var timer = null;
@@ -40,6 +41,7 @@ class MainView extends Ui.View {
         var m = gModel.mode();
         if (m == M_SUM) { drawSum(dc); }
         else if (m == M_PAIN) { drawPain(dc); }
+        else if (m == M_RIR) { drawRir(dc); }
         else if (m == M_NOSYNC) { drawNoSync(dc); }
         else if (m == M_PICK) { drawPick(dc); }
         else if (m == M_TIMED) { drawTimed(dc); }
@@ -191,6 +193,44 @@ class MainView extends Ui.View {
             text(dc, cx, y(168), Gfx.FONT_XTINY, "próx: " + det + "  ·  série " + toInt(it[Q_SETNO], 1) + "/" + toInt(it[Q_NSETS], 1), C_MUT);
         }
         lapHint(dc, "BACK: começar já");
+    }
+
+    // ---------- RIR em roda (como a pergunta de esforço do Garmin) ----------
+    function drawRir(dc) {
+        var md = gModel;
+        var cols = [C_BAD, C_ACC, C_OK, C_INFO, 0x5555FF];
+        var lbl = ["Falhou", "No limite", "Ideal", "Sobrou um pouco", "Muito leve"];
+        var r = W / 2 - 10;
+        // 5 faixas no lado esquerdo, perto do UP/DOWN: 0 embaixo, 4+ em cima
+        for (var i = 0; i < 5; i++) {
+            var a1 = 235 - i * 22;
+            var a2 = a1 - 20;
+            dc.setColor(cols[i], Gfx.COLOR_TRANSPARENT);
+            dc.setPenWidth(i == md.rirVal ? 16 : 6);
+            dc.drawArc(cx, H / 2, i == md.rirVal ? r - 5 : r, Gfx.ARC_CLOCKWISE, a1, a2);
+            var am = Math.toRadians(a1 - 10);
+            var lr = r - 26;
+            text(dc, cx + (lr * Math.cos(am)).toNumber(), H / 2 - (lr * Math.sin(am)).toNumber(), Gfx.FONT_XTINY, i == 4 ? "4+" : i.format("%d"), i == md.rirVal ? C_TXT : C_DIM);
+        }
+        dc.setPenWidth(1);
+        var c = cols[md.rirVal];
+        text(dc, cx + 14, y(52), Gfx.FONT_XTINY, "QUANTAS SOBRARAM?", C_MUT);
+        text(dc, cx + 14, y(108), Gfx.FONT_NUMBER_HOT, md.rirVal == 4 ? "4+" : md.rirVal.format("%d"), c);
+        text(dc, cx + 14, y(150), Gfx.FONT_SMALL, lbl[md.rirVal], C_TXT);
+        var a = md.rirAsk;
+        if (a != null) {
+            text(dc, cx + 14, y(174), Gfx.FONT_XTINY, fmtKg(a[2]) + " kg x " + a[3], C_MUT);
+        }
+        var l = md.restLeft();
+        if (l > 0) { text(dc, cx + 14, y(194), Gfx.FONT_XTINY, "descanso " + fmtMMSS(l), C_INFO); }
+        btnMark(dc, 30, C_OK);
+        textR(dc, W - 24, y(62), Gfx.FONT_XTINY, "ok", C_OK);
+        textR(dc, W - 22, y(186), Gfx.FONT_XTINY, "pular", C_DIM);
+    }
+
+    function textR(dc, x, yy, font, s, color) {
+        dc.setColor(color, Gfx.COLOR_TRANSPARENT);
+        dc.drawText(x, yy, font, s, Gfx.TEXT_JUSTIFY_RIGHT | Gfx.TEXT_JUSTIFY_VCENTER);
     }
 
     // ---------- exercício por tempo ----------

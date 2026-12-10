@@ -19,6 +19,7 @@ class MainDelegate extends Ui.BehaviorDelegate {
         var md = gModel;
         var m = md.mode();
         if (m == M_SUM) { Sys.exit(); }
+        else if (m == M_RIR) { md.confirmRir(); }
         else if (m == M_PICK) { md.startPicked(); }
         else if (m == M_PAIN) { md.sendFinish(md.pain); }
         else if (m == M_ALLDONE) { md.startFinish(); }
@@ -34,6 +35,7 @@ class MainDelegate extends Ui.BehaviorDelegate {
         var m = md.mode();
         if (m == M_SUM) { Sys.exit(); return true; }
         if (m == M_PICK || m == M_NOSYNC) { return false; }
+        if (m == M_RIR) { md.skipRir(); Ui.requestUpdate(); return true; }
         if (m == M_SET) {
             var it = md.cur();
             if (it != null && toInt(it[Q_TIME], 0) > 0) { md.timedStart(); } else { md.doneSet(null); }
@@ -58,6 +60,11 @@ class MainDelegate extends Ui.BehaviorDelegate {
         var md = gModel;
         var m = md.mode();
         if (m == M_PICK) { md.pick -= dir; }
+        else if (m == M_RIR) {
+            md.rirVal += dir;
+            if (md.rirVal < 0) { md.rirVal = 0; }
+            if (md.rirVal > 4) { md.rirVal = 4; }
+        }
         else if (m == M_SET) { md.adjustKg(dir); }
         else if (m == M_REST) { md.fixReps(dir); }
         else if (m == M_PAIN) {

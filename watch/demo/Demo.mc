@@ -38,7 +38,7 @@ class DemoRunner {
         else if (n == 1) {
             md.plans = [
                 {"k" => "C", "n" => "Pernas · Glúteos · Core", "x" => [["Leg press 45", 500, 1, 1]], "q" => [["0#0", 0, 1, 3, 12000, 10, 90, 0]]},
-                {"k" => "D", "n" => "Costas e bíceps · Lombar", "x" => [["Puxada alta frontal", 250, 1, 1], ["Prancha frontal", 250, 1, 1]],
+                {"k" => "D", "n" => "Costas e bíceps · Lombar", "x" => [["Puxada alta frontal", 500, 1, 1, "", [], 8, 12], ["Prancha frontal", 250, 1, 1, "", [], 0, 0]],
                  "q" => [["0#0", 0, 1, 3, 5000, 10, 90, 0], ["0#1", 0, 2, 3, 5000, 10, 90, 0], ["0#2", 0, 3, 3, 5000, 10, 90, 0], ["1#0", 1, 1, 2, 0, 40, 30, 40]]}
             ];
             md.nextKey = "D"; md.pick = 1; gLink.lastOk = now;
@@ -46,8 +46,8 @@ class DemoRunner {
         else if (n == 2) { md.pick = 0; }
         else if (n == 3) { md.pick = 1; md.startPicked(); }
         else if (n == 4) { md.adjustKg(1); md.adjustKg(1); }
-        else if (n == 5) { md.doneSet(null); md.demoHr = 142; }
-        else if (n == 6) { md.fixReps(-1); md.demoHr = 110; }
+        else if (n == 5) { md.doneSet(null); md.rirVal = 3; md.demoHr = 142; }
+        else if (n == 6) { md.rirVal = 3; md.confirmRir(); md.demoHr = 110; }
         else if (n == 7) { md.q = [["1#0", "Prancha frontal", 1, 2, 0, 40, 30, 40, 250, 1, 1]]; md.restEnd = 0; }
         else if (n == 8) { md.timedStart(); md.tm = T_RUN; md.tmT0 = now - 22000; }
         else if (n == 9) { md.tm = T_OVER; md.tmT0 = now - 6000; md.demoHr = 150; }

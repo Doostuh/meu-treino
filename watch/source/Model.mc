@@ -15,6 +15,7 @@ const M_TIMED = 4;
 const M_ALLDONE = 5;
 const M_PAIN = 6;
 const M_SUM = 7;
+const M_RIR = 8;
 
 // Índices de cada série da fila
 const Q_KEY = 0;
@@ -30,6 +31,8 @@ const Q_SIDES = 9;
 const Q_HOLDS = 10;
 const Q_IMG = 11;
 const Q_ALTS = 12;
+const Q_LO = 13;
+const Q_HI = 14;
 
 const T_NONE = 0;
 const T_COUNT = 2;
@@ -45,6 +48,12 @@ class Model {
     var nextKey = "A";
     var pick = 0;
     var spine = false;
+    // RIR: pergunta depois de cada série e ajusta a próxima na hora
+    var askRir = true;
+    var tr = 2;
+    var rirAsk = null;   // [chave, slot, kg, reps, lo, hi, passo]
+    var rirVal = 2;
+    var rirNote = null;
     // treino em andamento
     var active = false;
     var wk = "";
@@ -94,6 +103,7 @@ class Model {
     function mode() {
         if (sum != null) { return M_SUM; }
         if (painMode) { return M_PAIN; }
+        if (rirAsk != null && active) { return M_RIR; }
         if (!active) { return plansReady() ? M_PICK : M_NOSYNC; }
         if (tm != T_NONE) { return M_TIMED; }
         if (restEnd > now() && q.size() > 0) { return M_REST; }
@@ -167,6 +177,8 @@ class Model {
             if (!active) { pickNext(); }
         }
         if (d["sp"] != null) { spine = toInt(d["sp"], 0) == 1; }
+        if (d["ar"] != null) { askRir = toInt(d["ar"], 1) == 1; }
+        if (d["tr"] != null) { tr = toInt(d["tr"], 2); }
         var ac = toInt(d["ac"], 0) == 1;
         if (!ac) {
             if (active && outboxEmpty) {
@@ -367,10 +379,13 @@ class Model {
             var it = items[i];
             var nm = x[toInt(it[1], 0)];
             nq.add([it[0], nm[0], it[2], it[3], it[4], it[5], it[6], it[7], nm[1], nm[2], nm[3],
-                    nm.size() > 4 ? nm[4] : "", nm.size() > 5 ? nm[5] : []]);
+                    nm.size() > 4 ? nm[4] : "", nm.size() > 5 ? nm[5] : [],
+                    nm.size() > 6 ? nm[6] : 0, nm.size() > 7 ? nm[7] : 0]);
         }
         active = true;
         wk = toStr(p["k"], "");
+        if (p["tr"] != null) { tr = toInt(p["tr"], 2); }
+        rirAsk = null;
         q = nq;
         total = nq.size();
         done = 0;
@@ -409,6 +424,11 @@ class Model {
             }
         }
         last = toInt(it[Q_TIME], 0) > 0 ? null : [key, it[Q_NAME], kg, reps];
+        rirAsk = null;
+        if (askRir && toInt(it[Q_TIME], 0) == 0 && it.size() > Q_HI && toInt(it[Q_HI], 0) > 0) {
+            rirAsk = [key, key.substring(0, key.find("#")), kg, reps, toInt(it[Q_LO], 0), toInt(it[Q_HI], 0), toInt(it[Q_STEP], 250)];
+            rirVal = tr;
+        }
         q = q.slice(1, q.size());
         done += 1;
         ov.remove(key);
@@ -426,6 +446,56 @@ class Model {
         vibe([60, 80]);
         persist();
     }
+
+    // Mesma regra do celular (progressão dupla guiada pelo RIR), em centésimos de kg.
+    function nextSet(kg, reps, rir, lo, hi, st) {
+        var easy = rir - tr;
+        if (kg <= 0) {
+            var r0 = reps + (easy >= 2 ? 2 : (easy >= 1 ? 1 : (easy <= -2 ? -1 : 0)));
+            return [0, r0 < 1 ? 1 : r0, easy >= 1 ? "mais reps" : (easy <= -2 ? "menos reps" : "repita")];
+        }
+        if (easy >= 1) {
+            if (reps >= hi) {
+                var steps = (rir >= 4 && kg / 10 >= 2 * st) ? 2 : 1;
+                var big = st * 1000 / kg > 75;
+                var nr = big ? lo : hi - 2;
+                if (nr < lo) { nr = lo; }
+                return [kg + steps * st, nr, "sobe a carga"];
+            }
+            var add = easy >= 2 ? 2 : 1;
+            if (add > hi - reps) { add = hi - reps; }
+            return [kg, reps + add, "mais reps"];
+        }
+        if (easy <= -2) {
+            if (reps > lo) { return [kg, reps - 1 < lo ? lo : reps - 1, "segure as reps"]; }
+            var nk = kg - st;
+            return [nk < 0 ? 0 : nk, lo, "baixa a carga"];
+        }
+        var rr = reps < lo ? lo : (reps > hi ? hi : reps);
+        return [kg, rr, "repita"];
+    }
+
+    function confirmRir() {
+        var a = rirAsk;
+        rirAsk = null;
+        if (a == null) { return; }
+        gLink.send({"t" => "rir", "wk" => wk, "k" => a[0], "v" => rirVal});
+        // próxima série do mesmo exercício ajustada na hora
+        for (var i = 0; i < q.size(); i++) {
+            var k = q[i][Q_KEY];
+            if (k.substring(0, k.find("#")).equals(a[1])) {
+                var n = nextSet(a[2], a[3], rirVal, a[4], a[5], a[6]);
+                ov[k] = [n[0], n[1]];
+                rirNote = n[2] + ": " + fmtKg(n[0]) + " x " + n[1];
+                flash = n[2];
+                flashUntil = now() + 2500;
+                break;
+            }
+        }
+        persist();
+    }
+
+    function skipRir() { rirAsk = null; }
 
     // corrige as repetições da última série durante o descanso
     function fixReps(dir) {
