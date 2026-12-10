@@ -453,6 +453,11 @@ canvas.tipc{touch-action:pan-y;cursor:crosshair}
 .balit{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--line)} .pp+.balit,.balit:first-child{border-top:0}
 .balit svg{flex:none;margin-top:2px;color:var(--warn)} .balit.hi svg{color:#ff8b6b} .balit.ok svg{color:var(--ok)}
 .balit b{display:block;font-size:13.5px} .balit span{display:block;font-size:12.5px;color:var(--mut);margin-top:2px}
+.stot{display:flex;align-items:center;gap:14px;margin-bottom:10px} .stot b{font:800 34px/1 var(--disp)} .stot span{font-size:13px;font-weight:700} .stot em{font-style:normal;font-weight:400;font-size:11.5px;color:var(--mut)}
+.stot b.up,.srow b.up{color:var(--ok)} .stot b.dn,.srow b.dn{color:var(--warn)}
+.srow{display:grid;grid-template-columns:100px 1fr 58px;gap:10px;align-items:center;padding:7px 0;font-size:13px;width:100%;text-align:left}
+.sbar{height:8px;background:var(--s3);border-radius:5px;overflow:hidden} .sbar i{display:block;height:100%;border-radius:5px} .sbar i.up{background:var(--ok)} .sbar i.dn{background:var(--warn)}
+.srow b{text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
 .linkb{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--acc2)}
 .pdate{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:4px 0 8px}
 .pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px}
@@ -1854,6 +1859,25 @@ function exRecords(name){ const R={}; load().sessions.forEach(x=>{ const a=x.set
   const ev=e1rm(e.kg,e.reps); if(!R.e||ev>R.e.v) R.e={v:ev,s:e,id:x.id,d:x.date};
   if(!R.rp||rp.reps>R.rp.s.reps||(rp.reps===R.rp.s.reps&&rp.kg>R.rp.s.kg)) R.rp={s:rp,id:x.id,d:x.date};
   if(!R.vol||vol>R.vol.v) R.vol={v:vol,id:x.id,d:x.date}; }); return R; }
+function strengthIndex(days){ const all=load().sessions.filter(x=>inPer(x,days)), ex={};
+ all.forEach(x=>{ const by={}; x.sets.forEach(s=>{ if(s.kg>0&&s.reps>0&&s.reps<=20){ const v=e1rm(s.kg,s.reps); if(!by[s.ex]||v>by[s.ex]) by[s.ex]=v; } }); Object.entries(by).forEach(([n,v])=>(ex[n]=ex[n]||[]).push({t:new Date(x.date).getTime(),v})); });
+ const per={}; Object.entries(ex).forEach(([n,a])=>{ if(a.length<2||a[a.length-1].t-a[0].t<6*864e5) return; const L=LOAD[GROUP_OF[n]]; if(!L) return;
+  const b=Math.max(...a.slice(0,2).map(p=>p.v)), c=Math.max(...a.slice(-2).map(p=>p.v)); if(!b) return; const r={n,b,c,pct:(c/b-1)*100,ses:a.length};
+  Object.entries(L).forEach(([m,w])=>{ if(w>=1) (per[m]=per[m]||[]).push(r); }); });
+ const rows=Object.entries(per).map(([m,l])=>{ const W=l.reduce((s,r)=>s+r.ses,0); return {m,pct:l.reduce((s,r)=>s+r.pct*r.ses,0)/W,l:l.sort((a,b)=>b.pct-a.pct)}; }).sort((a,b)=>b.pct-a.pct);
+ const all2=Object.values(ex).filter(a=>a.length>=2&&a[a.length-1].t-a[0].t>=6*864e5).map(a=>({p:(Math.max(...a.slice(-2).map(p=>p.v))/Math.max(...a.slice(0,2).map(p=>p.v))-1)*100,w:a.length}));
+ const tot=all2.length?all2.reduce((s,r)=>s+r.p*r.w,0)/all2.reduce((s,r)=>s+r.w,0):null; return {rows,tot}; }
+function strengthHTML(){ const {rows,tot}=strengthIndex(progPer), per=PERS.find(p=>p[0]===progPer)[1].toLowerCase();
+ const f=v=>`${v>=0?"+":"−"}${Math.abs(v).toLocaleString("pt-BR",{maximumFractionDigits:1})}%`, mx=Math.max(10,...rows.map(r=>Math.abs(r.pct)));
+ return `<div class="sech"><h3>Força por músculo</h3><span class="small mut">1RM estimado · ${progPer?per:"desde o início"}</span></div><div class="panel">
+  ${rows.length?`<div class="stot"><b class="${tot>=0?"up":"dn"}">${f(tot)}</b><span>Índice de força pessoal<br><em>média dos seus exercícios, comparando o começo com o fim do período</em></span></div>
+  ${rows.map(r=>`<button class="srow" data-sm="${r.m}"><span>${RM[r.m]}</span><div class="sbar"><i class="${r.pct>=0?"up":"dn"}" style="width:${Math.max(3,Math.abs(r.pct)/mx*100)}%"></i></div><b class="${r.pct>=0?"up":"dn"}">${f(r.pct)}</b></button>`).join("")}
+  <p class="small mut" style="margin:10px 0 0">Compara você com você mesmo: as 2 primeiras sessões de cada exercício no período contra as 2 últimas. Toque num músculo para ver os exercícios.</p>`
+  :`<p class="small mut" style="margin:0">Aparece quando um exercício tiver pelo menos 2 sessões com uma semana de diferença dentro do período.</p>`}</div>`; }
+function bindStrength(){ const {rows}=strengthIndex(progPer); document.querySelectorAll("[data-sm]").forEach(b=>b.onclick=()=>{ const r=rows.find(x=>x.m===b.dataset.sm); if(!r) return;
+ openSheet(`<div class="eyebrow">Força por músculo</div><h2 style="margin-top:4px">${RM[r.m]}</h2><div class="gap"></div>${r.l.map(x=>`<button class="lrow" data-ex="${esc(x.n)}" style="width:100%;text-align:left"><div style="min-width:0;flex:1"><b>${esc(x.n)}</b><div class="small mut num">1RM est. ${fmtKg(Math.round(x.b*10)/10)} → ${fmtKg(Math.round(x.c*10)/10)} kg · ${x.ses} sessões</div></div><b class="num" style="color:${x.pct>=0?"var(--ok)":"var(--warn)"}">${x.pct>=0?"+":"−"}${Math.abs(Math.round(x.pct*10)/10).toLocaleString("pt-BR")}%</b></button>`).join("")}
+  <p class="small mut">Toque num exercício para abrir o gráfico dele.</p><button class="cta" onclick="closeSheet()">Fechar</button>`);
+ document.querySelectorAll("[data-ex]").forEach(e=>e.onclick=()=>{ progSel=e.dataset.ex; closeSheet(); vProg(); const c=document.getElementById("pickex"); if(c) c.scrollIntoView({block:"center"}); }); }); }
 function vProg(){
  const all=load().sessions, ss=all.filter(x=>inPer(x,progPer)), prev=progPer?all.filter(x=>inPer(x,progPer,1)):[];
  const names=[...new Set(all.flatMap(x=>x.sets.filter(s=>s.kg>0).map(s=>s.ex)))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
@@ -1869,6 +1893,7 @@ function vProg(){
   <button class="banner" id="rep2" style="margin-top:14px"><div class="bi">${ic("chart",20)}</div><div><b>Relatório da semana</b><span>Resumo, recordes e o que ajustar</span></div></button>
   <div class="sec">${recoveryCard(false)}</div>
   <div class="sec" id="balsec"></div>
+  <div class="sec" id="strsec"></div>
   <div class="sec"><div class="sech"><h3>Por exercício</h3></div><div class="panel">
    ${names.length?`<button class="search" id="pickex" style="text-align:left;display:flex;justify-content:space-between;align-items:center"><b style="font-weight:700">${esc(progSel)}</b>${ic("dots",18)}</button>
    <div class="recs4" id="recs"></div>
@@ -1882,7 +1907,7 @@ function vProg(){
  </div>`;
  app.querySelectorAll("[data-per]").forEach(b=>b.onclick=()=>{ progPer=+b.dataset.per; vProg(); });
  app.querySelectorAll("[data-met]").forEach(b=>b.onclick=()=>{ progMet=b.dataset.met; vProg(); });
- document.getElementById("balsec").innerHTML=balanceHTML();
+ document.getElementById("balsec").innerHTML=balanceHTML(); document.getElementById("strsec").innerHTML=strengthHTML(); bindStrength();
  if(names.length){
   document.getElementById("pickex").onclick=()=>{ openSheet(`<h2>Exercício</h2><div class="gap"></div><input class="search" id="q" placeholder="Buscar exercício"><div class="exlist" id="el"></div>`);
    const q=document.getElementById("q"), el=document.getElementById("el"); const f=()=>{ const t=q.value.toLowerCase(); el.innerHTML=names.filter(n=>n.toLowerCase().includes(t)).map(n=>`<button class="${n===progSel?"on":""}" data-n="${esc(n)}">${esc(n)}</button>`).join("");
