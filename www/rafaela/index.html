@@ -586,7 +586,7 @@ function etaTxt(h){ if(h<=0) return "pronto"; if(h<8) return "em ~"+h+" h"; cons
 function lastHit(m){ const ss=load().sessions; for(let i=ss.length-1;i>=0;i--){ if(ss[i].sets.some(st=>{ const L=LOAD[GROUP_OF[st.ex]]; return L&&(L[m]||0)>=.5; })) return new Date(ss[i].date); } return null; }
 function agoTxt(d){ if(!d) return "sem registro"; const dd=Math.round((new Date(new Date().toDateString())-new Date(d.toDateString()))/864e5); return dd<=0?"hoje":dd===1?"ontem":"há "+dd+" dias"; }
 function recoveryCard(compact){
- const R=recoveryMap(), s=load(), ph=phaseNum(), next=s.next, rd=readiness(ph,next,R);
+ const R=recoveryMap(), s=load(), ph=phaseNum(), next=smartPick().k, rd=readiness(ph,next,R);
  const rec=Object.keys(RM).filter(m=>R[m].pct<85).sort((a,b)=>R[a].pct-R[b].pct);
  const best=KEYS.map(k=>Object.assign({k},readiness(ph,k,R))).sort((a,b)=>b.score-a.score)[0];
  const low=rd.prim.filter(m=>R[m].pct<75);
@@ -615,7 +615,7 @@ function muscleSheet(m){ const R=recoveryMap(), r=R[m], s=load(), ph=phaseNum();
   <p class="small mut">${r.pct<60?"Abaixo de 60%: se o próximo treino depender dele, troque a ordem da fila ou tire uma série dos exercícios dele.":"A estimativa considera volume, RIR e o tempo desde o último estímulo."}</p><button class="cta" onclick="closeSheet()">Fechar</button>`); }
 function bindRecovery(){ document.querySelectorAll("[data-mu]").forEach(el=>{ if(el.closest(".rmini")) return; el.onclick=e=>{ e.stopPropagation(); muscleSheet(el.dataset.mu); }; });
  document.querySelectorAll("[data-goprog]").forEach(el=>el.onclick=()=>{ tab="prog"; render(); const p=document.getElementById("recovp"); if(p) p.scrollIntoView({block:"start"}); });
- document.querySelectorAll("[data-swapto]").forEach(el=>el.onclick=()=>{ const s=load(); s.next=el.dataset.swapto; save(); render(); toast("Próximo da fila: Treino "+s.next); }); }
+ document.querySelectorAll("[data-swapto]").forEach(el=>el.onclick=()=>{ const s=load(); s.next=el.dataset.swapto; s.ahead=[]; save(); render(); toast("Próximo da fila: Treino "+s.next); }); }
 function nextWorkoutRecoveryWarn(ph,k){ const R=recoveryMap(), W=workout(ph,k), ms=new Set(); W.main.forEach(e=>{ const L=LOAD[GROUP_OF[e.n]]; if(L) Object.entries(L).forEach(([m,w])=>{ if(w>=1) ms.add(m); }); });
  const low=[...ms].filter(m=>R[m].pct<60); return low.length?low.map(m=>`${RM[m]} ${R[m].pct}%`).join(", "):null; }
 
@@ -640,6 +640,18 @@ function weekNum(){ const diff=Math.floor((new Date().setHours(0,0,0,0)-parseISO
 function phaseNum(){ const s=load(); return s.phaseOverride||Math.min(3,Math.ceil(weekNum()/4)); }
 function isDeload(){ const w=weekNum(); return (w===4||w===8)&&!load().phaseOverride; }
 function workout(ph,k){ return PLAN.phases[String(ph)].w[k]; }
+const NOCONSEC=PROFILE.id==="rafaela";
+function isGlute(k){ try{ return /GLÚTEO/i.test(workout(phaseNum(),k).sub); }catch(e){ return false; } }
+function smartPick(){ const s=load(), q=s.next, ahead=s.ahead||[]; if(!NOCONSEC) return {k:q};
+ const last=s.sessions[s.sessions.length-1]; if(!last) return {k:q};
+ const yest=localISO(new Date(Date.now()-864e5)), ld=localISO(last.date);
+ if(ld!==yest||!isGlute(last.key)||!isGlute(q)) return {k:q};
+ for(let i=KEYS.indexOf(q)+1;i<KEYS.length;i++){ const k=KEYS[i]; if(!isGlute(k)&&!ahead.includes(k)) return {k,held:q,last:last.key}; }
+ return {k:q,rest:true,last:last.key}; }
+function advanceQueue(s,key){ s.ahead=s.ahead||[];
+ if(NOCONSEC&&key!==s.next&&KEYS.indexOf(key)>KEYS.indexOf(s.next)){ if(!s.ahead.includes(key)) s.ahead.push(key); return; }
+ let i=KEYS.indexOf(key); for(let n=0;n<KEYS.length;n++){ i=(i+1)%KEYS.length; const k=KEYS[i]; if(i===0) s.ahead=[]; if(s.ahead.includes(k)){ s.ahead=s.ahead.filter(x=>x!==k); continue; } s.next=k; return; } s.next=KEYS[0]; s.ahead=[]; }
+
 function setsFor(e){ if(e._ovr) return e.s; return isDeload()?Math.max(1,e.s-1):e.s; }
 function restSecOf(d){ return /min/.test(d)?parseInt(d)*60:(parseInt(d)||0); }
 function repRange(r){ const m=String(r).replace(/\s/g,"").match(/^(\d+)(?:[–-](\d+))?/); if(!m) return null; return [+m[1],+(m[2]||m[1])]; }
@@ -954,7 +966,7 @@ function cycleSheet(){ const pl=planNextCycle(), s=load();
   <p class="small mut" style="margin:8px 0 0">O app analisou seus treinos: troca os exercícios que pararam de progredir e ajusta o volume dos grupos que ficaram fora da faixa de 10 a 20 séries por semana. Seu histórico continua.</p>
   <div class="sec">${pl.changes.length?pl.changes.map(c=>`<div class="reco"><i></i><div>${esc(c)}</div></div>`).join(""):`<div class="reco"><i class="g"></i><div>Tudo progredindo dentro da faixa. O novo ciclo mantém os mesmos exercícios e reinicia a periodização.</div></div>`}</div>
   <div class="gap"></div><button class="cta" id="cy">Começar ciclo ${(s.cycle||1)+1} hoje</button><div class="gap"></div><button class="btn2" onclick="closeSheet()">Agora não</button>`);
- document.getElementById("cy").onclick=()=>{ s.swaps=pl.swaps; s.setAdj=pl.adj; s.cycle=(s.cycle||1)+1; s.start=todayISO(); s.next="A"; s.phaseOverride=null; save(); closeSheet(); checkAchievements(); render(); toast(`Ciclo ${s.cycle} iniciado`); };
+ document.getElementById("cy").onclick=()=>{ s.swaps=pl.swaps; s.setAdj=pl.adj; s.cycle=(s.cycle||1)+1; s.start=todayISO(); s.next="A"; s.ahead=[]; s.phaseOverride=null; save(); closeSheet(); checkAchievements(); render(); toast(`Ciclo ${s.cycle} iniciado`); };
 }
 
 /* ---------- backup automático ---------- */
@@ -1160,7 +1172,7 @@ function runWarning(k){ if(!LEGK.includes(k)||realRuns()) return null; const t=t
 function streakWeeks(){ const ss=load().sessions; let n=0; let w=monday(new Date()); const cnt=d=>ss.filter(x=>{ const t=parseISO(localISO(x.date)); return t>=d && t<new Date(d.getTime()+7*864e5); }).length;
  if(cnt(w)<3) w=new Date(w.getTime()-7*864e5); while(cnt(w)>=3){ n++; w=new Date(w.getTime()-7*864e5); } return n; }
 function vHome(){
- const s=load(), ph=phaseNum(), P=PLAN.phases[String(ph)], wk=weekNum(), next=s.next, W=workout(ph,next);
+ const s=load(), ph=phaseNum(), P=PLAN.phases[String(ph)], wk=weekNum(), SP=smartPick(), next=SP.k, W=workout(ph,next);
  const mon=monday(new Date()), today=todayISO();
  const sessByDay={}; s.sessions.forEach(x=>{ const k=localISO(x.date); (sessByDay[k]=sessByDay[k]||[]).push(x.key); });
  const days=[...Array(7)].map((_,i)=>{ const d=new Date(mon.getTime()+i*864e5); const iso=localISO(d); return {d,iso,done:sessByDay[iso]}; });
@@ -1176,12 +1188,13 @@ function vHome(){
   const lbl=x.done?x.done.join("")+((km||pl.some(r=>!r.skipped))?`<i class="rdot" title="corrida"></i>`:""):km?`<span style="color:var(--info)">${fmtKg(km)}k</span>`:pl.length?(pl[0].type==="tiro"?"TIRO":pl[0].type==="leve"?"LEVE":"LONG"):"";
   return `<div class="m ${!x.done&&(pl.length||km)?"run":""}" style="${sk&&!x.done?"text-decoration:line-through;opacity:.5":""}">${lbl}</div>`; })()}</div>`).join("")}</div>
  <div class="hero">
-  <div class="eyebrow" style="color:#ffb3cc">Próximo da fila • Fase ${ph}</div>
+  <div class="eyebrow" style="color:#ffb3cc">${SP.held?"Hoje":"Próximo da fila"} • Fase ${ph}</div>
   <div style="display:flex;align-items:flex-end;gap:14px;margin-top:8px"><div class="big disp">${next}</div><div class="ttl">${esc(W.sub.replace(/ • /g," · "))}</div></div>
   <div class="chips"><span class="chip">${nsets} séries</span><span class="chip">~${planMinutes(ph,next)} min</span><span class="chip">${W.main.length+W.core.length} exercícios</span>${isDeload()?`<span class="chip ok">Semana leve</span>`:""}</div>
   <button class="cta" id="go">${ic("play",18,0).replace('fill="none"','fill="#fff"')} Começar treino</button>
   <div style="display:flex;gap:6px"><button class="alt" id="prev">${ic("eye",14)} Ver treino</button><button class="alt" id="pick">${ic("swap",14)} Trocar</button><button class="alt" id="expr">${ic("clock",14)} Express</button></div>
  </div>
+ ${SP.held?`<div class="tip ok">${ic("info",18)}<div><b>Glúteo treinado ontem (Treino ${SP.last}).</b> Hoje o app puxou o Treino ${next} e o Treino ${SP.held} fica para amanhã, para o glúteo descansar.</div></div>`:SP.rest?`<div class="tip">${ic("warn",18)}<div><b>Glúteo treinado ontem (Treino ${SP.last}).</b> O próximo da fila também é de glúteo e não sobrou treino de superiores neste ciclo. Hoje é melhor descansar ou fazer cardio; se for treinar mesmo assim, pode começar o ${next}.</div></div>`:""}
  ${warn?`<div class="tip">${ic("warn",18)}<div>${warn}</div></div>`:""}
  ${wk>12?`<button class="banner" id="cyc"><div class="bi">${ic("trophy",20)}</div><div><b>Ciclo de 12 semanas concluído</b><span>Toque para gerar o próximo ciclo a partir dos seus dados</span></div></button>`:""}
  ${(()=>{ const ws=new Date(monday(new Date()).getTime()-7*864e5), k=localISO(ws), d=new Date().getDay(); const had=s.sessions.some(x=>{ const t=new Date(x.date); return t>=ws&&t<monday(new Date()); }); return had&&s.seenReport!==k&&(d===0||d===1||d===2)?`<button class="banner" id="rep"><div class="bi">${ic("chart",20)}</div><div><b>Seu relatório da semana está pronto</b><span>Volume, músculos, lombar e o que ajustar</span></div></button>`:""; })()}
@@ -1197,7 +1210,7 @@ function vHome(){
  <div class="sec"><div class="panel">
   <div class="phase-row"><div><div class="eyebrow">${P.name} • ${esc(P.theme)}</div><div style="font-weight:800;margin-top:3px">Semana ${Math.min(wk,12)} de 12</div></div><span class="chip acc">${monthCnt} no mês</span></div>
   <div class="prog"><i style="width:${Math.min(100,wk/12*100)}%"></i></div>
-  <div class="queue">${KEYS.map(k=>`<div class="q ${k===next?"next":""} ${doneKeys.has(k)?"done":""}">${k}<small>${doneKeys.has(k)?"feito":k===next?"próximo":"—"}</small></div>`).join("")}</div>
+  <div class="queue">${KEYS.map(k=>`<div class="q ${k===next?"next":""} ${doneKeys.has(k)?"done":""}">${k}<small>${doneKeys.has(k)?"feito":k===next?(SP.held?"hoje":"próximo"):k===SP.held?"amanhã":"—"}</small></div>`).join("")}</div>
   <p class="small mut" style="margin:12px 0 0">Faltou um dia? A fila continua de onde parou. ${esc(P.desc)}</p>
  </div></div>
  </div>`;
@@ -1207,7 +1220,7 @@ function vHome(){
  app.querySelectorAll(".week .day").forEach((el,i)=>{ el.setAttribute("role","button"); el.onclick=()=>daySheet(days[i].iso); });
  document.getElementById("go").onclick=()=>startWorkout(next);
  document.getElementById("pick").onclick=()=>openSheet(`<h2>Treino de hoje</h2><p class="mut small" style="margin:6px 0 4px">Fase ${ph}. A fila segue a partir do treino que você fizer.</p>${KEYS.map(k=>`<button class="opt ${k===next?"cur":""}" data-k="${k}"><div class="hcard k" style="width:46px;height:46px;padding:0;margin:0;background:var(--s3)"><span class="disp" style="font-weight:800;font-size:24px;color:var(--acc)">${k}</span></div><div><b>${esc(workout(ph,k).sub)}</b><div class="small mut">${workout(ph,k).main.length+workout(ph,k).core.length} exercícios</div></div></button>`).join("")}`)
-  ||sheet.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{ s.next=b.dataset.k; save(); closeSheet(); render(); });
+  ||sheet.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{ s.next=b.dataset.k; s.ahead=[]; save(); closeSheet(); render(); });
 }
 
 /* ---------- workout ---------- */
@@ -1664,7 +1677,7 @@ function finishWorkout(opts){ opts=opts&&opts.fromWatch?opts:{};
   if(opts.watch){ if(opts.watch.hr) sess.hr=opts.watch.hr; if(opts.watch.hx) sess.hx=opts.watch.hx; if(opts.watch.kc) sess.kc=opts.watch.kc; }
   if(A.express) sess.express=A.express; if(A.plannedMin) sess.plannedMin=A.plannedMin; const nsk=Object.keys(A.skip||{}).length; if(nsk) sess.skipped=nsk;
   const lvBefore=levelInfo().L;
-  s.sessions.push(sess); s.next=KEYS[(KEYS.indexOf(A.key)+1)%KEYS.length]; s.active=null; save(); stopRest(); stopTimed(); wake(false); nativeStop();
+  s.sessions.push(sess); advanceQueue(s,A.key); s.active=null; save(); stopRest(); stopTimed(); wake(false); nativeStop();
   const vol=sets.reduce((a,x)=>a+x.kg*x.reps,0), prs=sets.filter(x=>x.pr), newAch=checkAchievements(), lv=levelInfo();
   s.lastFin={at:Date.now(),x:{wk:sess.key,mi:sess.min,se:sets.length,vo:Math.round(vol),pr:prs.length}}; save(); watchSync(true); autoBackup(true);
   render();
@@ -2011,9 +2024,9 @@ function vCfg(){
  app.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{ delete s.swaps[b.dataset.rm]; save(); vCfg(); toast("Substituição removida"); });
  document.getElementById("start").onchange=e=>{ s.start=e.target.value||todayISO(); save(); toast("Data de início salva"); };
  document.getElementById("ph").onchange=e=>{ s.phaseOverride=e.target.value?+e.target.value:null; save(); toast("Fase atualizada"); };
- document.getElementById("nx").onchange=e=>{ s.next=e.target.value; save(); toast("Fila atualizada"); };
+ document.getElementById("nx").onchange=e=>{ s.next=e.target.value; s.ahead=[]; save(); toast("Fila atualizada"); };
  app.querySelectorAll("[data-tg]").forEach(b=>b.onclick=()=>{ const k=b.dataset.tg; s[k]=!s[k]; save(); b.classList.toggle("on",s[k]); });
- document.getElementById("rst").onclick=()=>ask("Reiniciar o ciclo?","A semana 1 passa a ser esta semana e a fila volta para o treino A. Seu histórico continua salvo.","Reiniciar",()=>{ s.start=todayISO(); s.phaseOverride=null; s.next="A"; save(); render(); toast("Ciclo reiniciado"); },true);
+ document.getElementById("rst").onclick=()=>ask("Reiniciar o ciclo?","A semana 1 passa a ser esta semana e a fila volta para o treino A. Seu histórico continua salvo.","Reiniciar",()=>{ s.start=todayISO(); s.phaseOverride=null; s.next="A"; s.ahead=[]; save(); render(); toast("Ciclo reiniciado"); },true);
  document.getElementById("sndtest").onclick=()=>playSound("chime");
  document.getElementById("exp").onclick=exportBackup; document.getElementById("csv").onclick=exportCSV;
  document.getElementById("cyc2").onclick=cycleSheet; const abk=document.getElementById("abk"); if(abk) abk.onclick=async()=>{ await autoBackup(true); vCfg(); toast(load().autoBackupErr?"Não foi possível salvar o backup":"Backup salvo em Downloads/MeuTreino"); };
