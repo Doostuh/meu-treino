@@ -970,6 +970,28 @@ function cycleSheet(){ const pl=planNextCycle(), s=load();
 }
 
 /* ---------- backup automático ---------- */
+/* ---------- painel do computador ----------
+   Envia só um resumo (carga por músculo, melhores séries e próximo treino) para o script do Google da própria pessoa. */
+const PAINEL_OK=/^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec$/;
+function painelResumo(){ const s=load(), lim=Date.now()-14*864e5, r1=v=>Math.round(v*10)/10;
+ const sess=s.sessions.filter(x=>new Date(x.date).getTime()>=lim).slice(-14).map(x=>{ const c={}; x.sets.forEach(st=>{ const L=LOAD[GROUP_OF[st.ex]]; if(!L) return; const f=st.rir==null?1:st.rir>=4?.7:st.rir>=3?.85:1; Object.entries(L).forEach(([m,w])=>c[m]=(c[m]||0)+w*f); });
+  Object.keys(c).forEach(m=>c[m]=r1(c[m])); return {d:new Date(x.date).toISOString(),k:x.key,min:x.min,n:x.sets.length,vol:Math.round(x.sets.reduce((a,y)=>a+(y.kg||0)*(y.reps||0),0)),pr:x.sets.filter(y=>y.pr).length,c}; });
+ const ex={}; s.sessions.forEach(x=>{ const b={}; x.sets.forEach(y=>{ if(y.kg>0&&y.reps>0&&y.reps<=20){ const v=e1rm(y.kg,y.reps); if(!b[y.ex]||v>b[y.ex].v) b[y.ex]={v,kg:y.kg,reps:y.reps,d:localISO(x.date)}; } }); Object.entries(b).forEach(([n,o])=>(ex[n]=ex[n]||[]).push(o)); });
+ const rec=localISO(new Date(Date.now()-45*864e5)), marcas=Object.entries(ex).filter(([n,a])=>a[a.length-1].d>=rec).map(([n,a])=>{ const m=a.reduce((x,y)=>y.v>x.v?y:x), ini=a[0]; return {n,kg:m.kg,reps:m.reps,d:m.d,pct:a.length>1?r1((m.v/ini.v-1)*100):0,ses:a.length,comp:COMPOUND.has(GROUP_OF[n])?1:0}; })
+  .sort((a,b)=>b.comp-a.comp||b.ses-a.ses||b.pct-a.pct).slice(0,8).map(({comp,...m})=>m);
+ const f=strengthIndex(30).tot; const pl={}; KEYS.forEach(k=>{ const w=workout(phaseNum(),k), c={}; w.main.forEach(e=>{ const L=LOAD[GROUP_OF[e.n]]; if(L) Object.entries(L).forEach(([m,q])=>c[m]=(c[m]||0)+q*e.s); }); Object.keys(c).forEach(m=>c[m]=r1(c[m])); pl[k]={nome:String(w.sub||"").split(" • ").map((x,i)=>i?x.toLowerCase():x[0]+x.slice(1).toLowerCase()).join(", "),c}; });
+ return {k:"treino",v:1,em:new Date().toISOString(),prox:s.next,plano:pl,sess,marcas,forca:f==null?null:r1(f)}; }
+async function enviaPainel(force){ const s=load(), url=String(s.painelUrl||"").trim(); if(!url) return false; if(!PAINEL_OK.test(url)){ s.painelErr="O endereço precisa ser o da ponte, terminando em /exec"; save(); return false; }
+ const ult=s.sessions.length?s.sessions[s.sessions.length-1].id:0; if(!force&&s.painelUlt===ult+"|"+s.sessions.length+"|"+s.next) return true;
+ try{ const r=await fetch(url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(painelResumo())}); let j=await r.text(); j=JSON.parse(j); if(!j||j.ok!==true) throw new Error(j&&j.erro||"a ponte ainda é a versão antiga");
+  s.painelUlt=ult+"|"+s.sessions.length+"|"+s.next; s.painelEm=Date.now(); s.painelErr=null; save(); return true; }
+ catch(e){ s.painelErr=/JSON|Unexpected/i.test(String(e))?"A ponte não respondeu como esperado. Publique a versão nova do script.":String(e&&e.message||e).slice(0,140); save(); return false; } }
+function painelPanel(){ const s=load(), el=document.getElementById("pnl"); if(!el) return;
+ el.innerHTML=`<p class="small mut" style="margin:0 0 12px">Manda um resumo das cargas para o painel do notebook quando você termina um treino. Vai só para o seu próprio script do Google.</p>
+  <label class="l" for="purl">Endereço da ponte</label><input class="field" id="purl" type="password" autocomplete="off" placeholder="https://script.google.com/…/exec" value="${esc(s.painelUrl||"")}"><div class="gap"></div>
+  <button class="btn2" id="psend">Enviar agora</button><p class="small mut" style="margin:10px 0 0">${s.painelErr?`<span style="color:var(--warn)">${esc(s.painelErr)}</span>`:s.painelEm?"Último envio: "+new Date(s.painelEm).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"Ainda não enviado."}</p>`;
+ document.getElementById("purl").onchange=e=>{ s.painelUrl=e.target.value.trim(); s.painelErr=null; save(); };
+ document.getElementById("psend").onclick=async()=>{ s.painelUrl=document.getElementById("purl").value.trim(); save(); if(!s.painelUrl){ toast("Cole o endereço da ponte"); return; } toast("Enviando"); const ok=await enviaPainel(true); painelPanel(); toast(ok?"Enviado para o painel":"Não foi possível enviar"); }; }
 async function autoBackup(force){ const s0=load(), t0=todayISO(); if(NW&&NW.saveBackup){ if(!force&&s0.lastAutoBackup===t0) return;
   try{ await NW.saveBackup({name:`meutreino-auto-${t0}.json`,data:JSON.stringify(s0),keep:7}); s0.lastAutoBackup=t0; s0.autoBackupErr=null; save(); }catch(e){ s0.autoBackupErr=String(e&&e.message||e); save(); } return; }
  const FS=CAP&&CAP.Plugins&&CAP.Plugins.Filesystem; if(!FS) return; const s=load(), t=todayISO(); if(!force&&s.lastAutoBackup===t) return;
@@ -1679,7 +1701,7 @@ function finishWorkout(opts){ opts=opts&&opts.fromWatch?opts:{};
   const lvBefore=levelInfo().L;
   s.sessions.push(sess); advanceQueue(s,A.key); s.active=null; save(); stopRest(); stopTimed(); wake(false); nativeStop();
   const vol=sets.reduce((a,x)=>a+x.kg*x.reps,0), prs=sets.filter(x=>x.pr), newAch=checkAchievements(), lv=levelInfo();
-  s.lastFin={at:Date.now(),x:{wk:sess.key,mi:sess.min,se:sets.length,vo:Math.round(vol),pr:prs.length}}; save(); watchSync(true); autoBackup(true);
+  s.lastFin={at:Date.now(),x:{wk:sess.key,mi:sess.min,se:sets.length,vo:Math.round(vol),pr:prs.length}}; save(); watchSync(true); autoBackup(true); enviaPainel(false);
   render();
   openSheet(`<div style="text-align:center;padding:6px 0 4px"><div style="color:var(--ok)">${ic("trophy",44,1.6)}</div><h2 style="margin-top:6px">Treino ${sess.key} concluído</h2><p class="mut small" style="margin:6px 0 0">${fmtDay(localISO(sess.date))}</p></div>
    <div class="stats" style="margin-top:14px"><div class="stat" style="background:var(--s2)"><b>${sess.min}</b><span>Minutos</span></div><div class="stat" style="background:var(--s2)"><b>${sets.length}</b><span>Séries</span></div><div class="stat" style="background:var(--s2)"><b>${(vol/1000).toLocaleString("pt-BR",{maximumFractionDigits:1})}t</b><span>Volume</span></div></div>
@@ -2015,11 +2037,12 @@ function vCfg(){
   <label>Barra do Smith (kg)<input class="field" id="smithKg" type="number" inputmode="decimal" step="0.5" value="${s.smithKg}"></label></div>
   <p class="small mut" style="margin:10px 0 0">Usado na calculadora de anilhas. Muitos Smith têm contrapeso; pergunte na academia ou deixe 15 kg.</p></div></div>
  <div class="sec"><div class="sech"><h3>Substituições fixas</h3></div><div class="panel" id="swl"></div></div>
+ <div class="sec"><div class="sech"><h3>Painel do computador</h3></div><div class="panel" id="pnl"></div></div>
  <div class="sec"><div class="sech"><h3>Backup</h3></div><div class="panel"><p class="small mut" style="margin:0 0 12px">${CAP?`Backup automático diário na pasta <b style="color:var(--txt)">Downloads/MeuTreino</b> do celular (guarda os últimos 7 dias). ${s.lastAutoBackup?"Último: "+fmtDay(s.lastAutoBackup)+".":"Ainda não foi feito."}${s.autoBackupErr?` <span style="color:var(--warn)">Erro no último: ${esc(s.autoBackupErr)}</span>`:""} Para restaurar, use "Importar backup" e escolha um desses arquivos.`:"Os dados ficam só neste aparelho. Exporte de vez em quando e guarde no Drive ou no WhatsApp."}</p>
   ${CAP?`<button class="btn2" id="abk">Fazer backup automático agora</button><div class="gap"></div>`:""}
   <button class="btn2" id="exp">Exportar backup</button><div class="gap"></div><button class="btn2" id="csv">Exportar planilha (CSV)</button><div class="gap"></div><label class="btn2" style="cursor:pointer">Importar backup<input type="file" accept=".json,application/json" id="imp" class="hidden"></label></div></div>
  <div class="sec"><div class="panel"><button class="btn2 danger" id="rst">Reiniciar as 12 semanas</button><p class="small mut" style="margin:8px 0 0;text-align:center">Volta para a semana 1 a partir de hoje. O histórico é mantido.</p></div></div>
- <p class="small mut" style="text-align:center;margin:22px 0">Meu Treino 2.6 • Imagens: free-exercise-db (domínio público) • Mapa muscular: react-native-body-highlighter (MIT)</p></div>`;
+ <p class="small mut" style="text-align:center;margin:22px 0">Meu Treino 2.8 • Imagens: free-exercise-db (domínio público) • Mapa muscular: react-native-body-highlighter (MIT)</p></div>`;
  const sw=Object.entries(s.swaps); document.getElementById("swl").innerHTML=sw.length?sw.map(([k,v])=>{ const [p,kk,i]=k.split("|"); const base=[...workout(p,kk).main,...workout(p,kk).core][+i]; return `<div class="lrow"><div style="min-width:0"><b>${esc(v)}</b><div class="small mut">no lugar de ${esc(base.n)} • Fase ${p}, treino ${kk}</div></div><button class="ibtn" data-rm="${esc(k)}" aria-label="Remover">${ic("undo",16)}</button></div>`; }).join(""):`<p class="small mut" style="margin:0">Nenhuma. Ao trocar um exercício, escolha "Sempre neste treino" para fixar a troca.</p>`;
  app.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{ delete s.swaps[b.dataset.rm]; save(); vCfg(); toast("Substituição removida"); });
  document.getElementById("start").onchange=e=>{ s.start=e.target.value||todayISO(); save(); toast("Data de início salva"); };
@@ -2030,7 +2053,7 @@ function vCfg(){
  document.getElementById("sndtest").onclick=()=>playSound("chime");
  document.getElementById("exp").onclick=exportBackup; document.getElementById("csv").onclick=exportCSV;
  document.getElementById("cyc2").onclick=cycleSheet; const abk=document.getElementById("abk"); if(abk) abk.onclick=async()=>{ await autoBackup(true); vCfg(); toast(load().autoBackupErr?"Não foi possível salvar o backup":"Backup salvo em Downloads/MeuTreino"); };
- runSourcePanel(); if(HASW) watchPanel();
+ runSourcePanel(); painelPanel(); if(HASW) watchPanel();
  ["barKg","smithKg"].forEach(k=>document.getElementById(k).onchange=e=>{ const v=parseFloat(e.target.value); if(!isNaN(v)){ s[k]=v; save(); toast("Peso da barra salvo"); } });
  document.getElementById("imp").onchange=e=>importBackupFile(e.target.files[0]);
 }
@@ -2064,9 +2087,9 @@ function exportCSV(){ const s=load(), q=v=>{ const t=String(v==null?"":v); retur
  shareFile("meutreino-"+todayISO()+".csv","\ufeff"+rows.map(r=>r.map(q).join(";")).join("\r\n"),"text/csv","Planilha Meu Treino"); }
 
 /* ---------- boot ---------- */
-(async()=>{ const cb=await stravaCallback(); if(!cb) render(); if(load().active){ wake(true); nativeSync(); } autoBackup(false); checkAchievements();
+(async()=>{ const cb=await stravaCallback(); if(!cb) render(); if(load().active){ wake(true); nativeSync(); } autoBackup(false); enviaPainel(false); checkAchievements();
  if(!load().runSource&&stravaOn()){ load().runSource="strava"; save(); } if(Date.now()-(lastSyncOf()||0)>30*60000) syncRuns(false); })();
-document.addEventListener("visibilitychange",()=>{ if(document.visibilityState!=="visible") return; if(load().active){ nativeSync(); if(tab==="home") rerenderKeep(); } if(Date.now()-(lastSyncOf()||0)>30*60000) syncRuns(false); });
+document.addEventListener("visibilitychange",()=>{ if(document.visibilityState!=="visible") return; enviaPainel(false); if(load().active){ nativeSync(); if(tab==="home") rerenderKeep(); } if(Date.now()-(lastSyncOf()||0)>30*60000) syncRuns(false); });
 if("serviceWorker" in navigator && location.protocol==="https:") navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>
 </body>
